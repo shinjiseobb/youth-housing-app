@@ -139,7 +139,7 @@ def parse_molit_xml(
             _get_first_text(item, ["monthlyRent", "월세금액", "월세"])
         )
         area = _parse_float(
-            _get_first_text(item, ["excluUseAr", "contractArea", "전용면적", "계약면적"])
+            _get_first_text(item, ["excluUseAr", "contractArea", "totalFloorAr", "전용면적", "계약면적"])
         )
         dong = _get_first_text(item, ["umdNm", "법정동"]) or ""
         deal_year = _get_first_text(item, ["dealYear", "년"]) or deal_ymd[:4]

@@ -123,16 +123,20 @@ class TestHousingCalc(unittest.TestCase):
         self.assertEqual(classify_rir(None)["level"], "unknown")
 
     def test_data_loader_sample_mode(self):
-        status = get_data_status()
-        self.assertEqual(status["mode"], "sample")
-        macro = get_macro_indicators()
-        self.assertIn("base_jeonse_loan_rate", macro)
-        regions = get_regional_housing_data()
-        self.assertGreaterEqual(len(regions), 4)
-        presets = get_presets()
-        self.assertGreaterEqual(len(presets), 3)
-        meta = get_methodology_metadata()
-        self.assertIn("sources", meta)
+        from unittest.mock import patch
+        import data_loader
+
+        with patch.object(data_loader, "MARKET_DATA_PATH", "/nonexistent/market_data.json"):
+            status = get_data_status()
+            self.assertEqual(status["mode"], "sample")
+            macro = get_macro_indicators()
+            self.assertIn("base_jeonse_loan_rate", macro)
+            regions = get_regional_housing_data()
+            self.assertGreaterEqual(len(regions), 4)
+            presets = get_presets()
+            self.assertGreaterEqual(len(presets), 3)
+            meta = get_methodology_metadata()
+            self.assertIn("sources", meta)
 
 
 if __name__ == "__main__":
