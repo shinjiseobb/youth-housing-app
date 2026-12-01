@@ -7,12 +7,14 @@ from dotenv import load_dotenv
 
 from data_loader import (
     get_data_status,
+    get_housing_type_options,
     get_macro_indicators,
     get_methodology_metadata,
     get_presets,
     get_region_by_code,
     get_regional_housing_data,
 )
+from ecos_client import fetch_ecos_rates
 from housing_calc import compare_housing_options
 
 load_dotenv()
@@ -88,45 +90,69 @@ def index():
 @app.route("/health", methods=["GET"])
 def health():
     """서버 상태 및 공공 API Key 설정 여부만 boolean으로 반환 (키 값 노출 금지)"""
-    has_molit_key = _is_key_configured("MOLIT_API_KEY", "your_molit_api_key_here")
-    has_kosis_key = _is_key_configured("KOSIS_API_KEY", "your_kosis_api_key_here")
+    has_officetel_key = _is_key_configured(
+        "MOLIT_OFFICETEL_API_KEY", "your_molit_officetel_decoding_key_here"
+    )
+    has_rowhouse_key = _is_key_configured(
+        "MOLIT_ROWHOUSE_API_KEY", "your_molit_rowhouse_decoding_key_here"
+    )
+    has_detached_key = _is_key_configured(
+        "MOLIT_DETACHED_API_KEY", "your_molit_detached_decoding_key_here"
+    )
+    has_apt_key = _is_key_configured(
+        "MOLIT_APT_API_KEY", "your_molit_apt_decoding_key_here"
+    )
     has_ecos_key = _is_key_configured("ECOS_API_KEY", "your_ecos_api_key_here")
 
     logger.info(
-        "[REQUEST] GET /health (molit=%s, kosis=%s, ecos=%s)",
-        has_molit_key,
-        has_kosis_key,
+        "[REQUEST] GET /health (officetel=%s, rowhouse=%s, detached=%s, apt=%s, ecos=%s)",
+        has_officetel_key,
+        has_rowhouse_key,
+        has_detached_key,
+        has_apt_key,
         has_ecos_key,
     )
     return jsonify({
         "status": "ok",
         "service": "youth-housing-app",
-        "has_molit_key": has_molit_key,
-        "has_kosis_key": has_kosis_key,
+        "has_molit_officetel_key": has_officetel_key,
+        "has_molit_rowhouse_key": has_rowhouse_key,
+        "has_molit_detached_key": has_detached_key,
+        "has_molit_apt_key": has_apt_key,
         "has_ecos_key": has_ecos_key,
     }), 200
 
 
 @app.route("/api/init", methods=["GET"])
 def api_init():
-    """초기 화면 구성을 위한 데이터 상태, 기준 지표, 지역 목록, 프리셋, 메타데이터를 반환한다."""
+    """초기 화면 구성을 위한 데이터 상태, 기준 지표, 지역 목록, 주택유형, 프리셋, 메타데이터를 반환한다."""
     return jsonify({
         "data_status": get_data_status(),
         "macro": get_macro_indicators(),
         "regions": get_regional_housing_data(),
+        "housing_types": get_housing_type_options(),
         "presets": get_presets(),
         "metadata": get_methodology_metadata(),
     }), 200
 
 
+@app.route("/api/refresh-rates", methods=["POST", "GET"])
+def api_refresh_rates():
+    """ECOS API로 최신 기준금리·전세대출금리·정기예금금리를 조회해 반환한다."""
+    res = fetch_ecos_rates()
+    status_code = 200 if res.get("ok") else 400
+    return jsonify(res), status_code
+
+
 @app.route("/api/calculate", methods=["POST"])
 def api_calculate():
-    """사용자 조건(보유 현금, 월 소득, 금리, 정책금리/기회비용 토글, 지역)으로 주거비·RIR·손익분기·지역비교를 계산한다."""
+    """사용자 조건(보유 현금, 월 소득, 금리, 주택유형, 정책금리/기회비용 토글, 지역)으로 주거비·RIR·손익분기·지역비교를 계산한다."""
     payload = request.get_json(silent=True) or {}
     macro = get_macro_indicators()
 
     region_code = str(payload.get("region_code", "11620"))
-    region = get_region_by_code(region_code)
+    housing_type = str(payload.get("housing_type", "all"))
+    region = get_region_by_code(region_code, housing_type=housing_type)
 
     cash = float(payload.get("cash", 3000.0))
     monthly_income = float(payload.get("monthly_income", macro["youth_median_income"]))
@@ -168,7 +194,7 @@ def api_calculate():
 
     # 탭 3: 수도권 전체 지역 비교 동시 산출
     regional_comparison = []
-    for reg in get_regional_housing_data():
+    for reg in get_regional_housing_data(housing_type=housing_type):
         reg_spec = {
             "jeonse": reg["jeonse"],
             "banjeonse": reg["banjeonse"],
@@ -188,6 +214,8 @@ def api_calculate():
             "region_code": reg["region_code"],
             "region_name": reg["region_name"],
             "area_group": reg["area_group"],
+            "sample_count": reg.get("sample_count"),
+            "pure_jeonse_ratio_pct": reg.get("pure_jeonse_ratio_pct"),
             "best_option": reg_comp["best_option"],
             "best_option_label": reg_comp["best_option_label"],
             "best_monthly_cost": reg_comp["best_monthly_cost"],
@@ -204,6 +232,9 @@ def api_calculate():
             "region_name": region["region_name"],
             "area_group": region["area_group"],
             "area_desc": region["area_desc"],
+            "housing_type": housing_type,
+            "sample_count": region.get("sample_count"),
+            "pure_jeonse_ratio_pct": region.get("pure_jeonse_ratio_pct"),
         },
         "result": main_result,
         "regional_comparison": regional_comparison,

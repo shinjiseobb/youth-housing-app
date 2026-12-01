@@ -11,11 +11,11 @@ def classify_rir(rir_percent: Optional[float]) -> Dict[str, str]:
     """RIR(%) 수치에 따른 주거비 부담 등급과 라벨을 반환한다."""
     if rir_percent is None:
         return {"level": "unknown", "label": "소득 미입력", "color": "gray"}
-    if rir_percent < 20.0:
-        return {"level": "safe", "label": "안정 (20% 미만)", "color": "green"}
-    if rir_percent < 30.0:
-        return {"level": "moderate", "label": "적정 (20~30%)", "color": "amber"}
-    return {"level": "burden", "label": "과부담 (30% 이상)", "color": "red"}
+    if rir_percent <= 20.0:
+        return {"level": "safe", "label": "안정 (20% 이하)", "color": "green"}
+    if rir_percent <= 30.0:
+        return {"level": "moderate", "label": "주의 (20~30%)", "color": "amber"}
+    return {"level": "burden", "label": "과부담 (30% 초과)", "color": "red"}
 
 
 def calculate_option_cost(

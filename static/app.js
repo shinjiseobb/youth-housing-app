@@ -4,6 +4,7 @@
     regions: [],
     presets: [],
     activePresetId: null,
+    latestData: null,
     charts: {
       comparison: null,
       breakeven: null,
@@ -21,6 +22,7 @@
     tickerPeriod: document.getElementById("ticker-period"),
     presetButtons: document.getElementById("preset-buttons"),
     regionSelect: document.getElementById("region-select"),
+    housingTypeSelect: document.getElementById("housing-type-select"),
     regionAreaDesc: document.getElementById("region-area-desc"),
     cashSlider: document.getElementById("cash-slider"),
     cashValue: document.getElementById("cash-value"),
@@ -28,11 +30,13 @@
     incomeValue: document.getElementById("income-value"),
     rateSlider: document.getElementById("rate-slider"),
     rateValue: document.getElementById("rate-value"),
+    policyBadge: document.getElementById("policy-badge"),
     policyToggle: document.getElementById("policy-toggle"),
     oppToggle: document.getElementById("opp-toggle"),
     conclusionBadge: document.getElementById("conclusion-badge"),
     conclusionHeadline: document.getElementById("conclusion-headline"),
     conclusionSub: document.getElementById("conclusion-sub"),
+    rirTrafficValue: document.getElementById("rir-traffic-value"),
     optionCards: document.getElementById("option-cards"),
     breakevenSummary: document.getElementById("breakeven-summary"),
     regionTableBody: document.getElementById("region-table-body"),
@@ -40,6 +44,14 @@
     metaPreprocessing: document.getElementById("metadata-preprocessing"),
     metaFinding: document.getElementById("metadata-finding"),
     metaLimitation: document.getElementById("metadata-limitation"),
+    chatbotFab: document.getElementById("chatbot-fab"),
+    chatbotPanel: document.getElementById("chatbot-panel"),
+    chatbotClose: document.getElementById("chatbot-close"),
+    chatbotContextBar: document.getElementById("chatbot-context-bar"),
+    chatbotMessages: document.getElementById("chatbot-messages"),
+    chatbotQuickChips: document.getElementById("chatbot-quick-chips"),
+    chatbotForm: document.getElementById("chatbot-form"),
+    chatbotInput: document.getElementById("chatbot-input"),
   };
 
   function fmtManwon(val) {
@@ -47,10 +59,17 @@
     return `${Number(val).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}만원`;
   }
 
+  function syncPolicySliderState() {
+    const isPolicy = els.policyToggle.checked;
+    els.rateSlider.disabled = isPolicy;
+    els.policyBadge.classList.toggle("hidden", !isPolicy);
+  }
+
   function updateSliderLabels() {
     els.cashValue.textContent = fmtManwon(els.cashSlider.value);
     els.incomeValue.textContent = fmtManwon(els.incomeSlider.value);
     els.rateValue.textContent = `${Number(els.rateSlider.value).toFixed(2)}%`;
+    syncPolicySliderState();
   }
 
   function setupTabs() {
@@ -72,19 +91,16 @@
     state.regions = data.regions;
     state.presets = data.presets;
 
-    // 상태 배지
     const isVerified = data.data_status.mode === "verified";
     els.statusBadge.className = `status-badge ${isVerified ? "status-verified" : "status-sample"}`;
     els.statusText.textContent = data.data_status.badge_text;
 
-    // 기준 지표 티커
     els.tickerBaseRate.textContent = `${data.macro.base_jeonse_loan_rate.toFixed(2)}%`;
     els.tickerPolicyRate.textContent = `${data.macro.policy_loan_rate.toFixed(2)}%`;
     els.tickerIncome.textContent = fmtManwon(data.macro.youth_median_income);
     els.tickerOppRate.textContent = `${data.macro.opportunity_deposit_rate.toFixed(2)}%`;
     els.tickerPeriod.textContent = data.macro.reference_period;
 
-    // 지역 드롭다운
     els.regionSelect.innerHTML = "";
     data.regions.forEach((reg) => {
       const opt = document.createElement("option");
@@ -93,27 +109,25 @@
       els.regionSelect.appendChild(opt);
     });
 
-    // 프리셋 버튼
+    // 좌측 패널 내 칩 형태 프리셋
     els.presetButtons.innerHTML = "";
     data.presets.forEach((preset, idx) => {
       const btn = document.createElement("button");
-      btn.className = `preset-btn ${idx === 0 ? "active" : ""}`;
+      btn.type = "button";
+      btn.className = `preset-chip ${idx === 0 ? "active" : ""}`;
       btn.dataset.presetId = preset.id;
-      btn.innerHTML = `
-        <span class="preset-btn-title">${preset.title}</span>
-        <span class="preset-btn-sub">${preset.subtitle}</span>
-      `;
+      btn.title = preset.subtitle;
+      btn.textContent = preset.title;
       btn.addEventListener("click", () => applyPreset(preset.id));
       els.presetButtons.appendChild(btn);
     });
 
-    // 탭 4 메타데이터
     renderMetadata(data.metadata);
 
-    // 첫 번째 프리셋 적용
     if (data.presets.length > 0) {
       applyPreset(data.presets[0].id);
     } else {
+      updateSliderLabels();
       runCalculation();
     }
   }
@@ -140,7 +154,7 @@
     if (!preset) return;
     state.activePresetId = presetId;
 
-    document.querySelectorAll(".preset-btn").forEach((b) => {
+    document.querySelectorAll(".preset-chip").forEach((b) => {
       b.classList.toggle("active", b.dataset.presetId === presetId);
     });
 
@@ -157,12 +171,13 @@
 
   function clearActivePreset() {
     state.activePresetId = null;
-    document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".preset-chip").forEach((b) => b.classList.remove("active"));
   }
 
   async function runCalculation() {
     const payload = {
       region_code: els.regionSelect.value,
+      housing_type: els.housingTypeSelect ? els.housingTypeSelect.value : "all",
       cash: Number(els.cashSlider.value),
       monthly_income: Number(els.incomeSlider.value),
       annual_loan_rate: Number(els.rateSlider.value),
@@ -175,31 +190,71 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return;
+    }
     if (!res.ok) return;
-    const data = await res.json();
 
-    els.regionAreaDesc.textContent = `${data.region.area_group} · ${data.region.area_desc}`;
+    const data = await res.json();
+    state.latestData = data;
+
+    const shareTxt =
+      data.region.pure_jeonse_ratio_pct !== null && data.region.pure_jeonse_ratio_pct !== undefined
+        ? ` · 순수전세 비중 ${data.region.pure_jeonse_ratio_pct}% (${data.region.sample_count}건)`
+        : "";
+    els.regionAreaDesc.textContent = `${data.region.area_group} · ${data.region.area_desc}${shareTxt}`;
     renderConclusion(data);
     renderTab1(data);
     renderTab2(data);
     renderTab3(data);
+    updateChatbotContext(data);
+  }
+
+  function renderRirTrafficLight(rirPercent) {
+    const segs = document.querySelectorAll(".rir-seg");
+    segs.forEach((s) => s.classList.remove("active"));
+
+    if (rirPercent === null || rirPercent === undefined) {
+      els.rirTrafficValue.textContent = "산출 불가";
+      return;
+    }
+
+    let level = "burden";
+    if (rirPercent <= 20.0) level = "safe";
+    else if (rirPercent <= 30.0) level = "moderate";
+
+    els.rirTrafficValue.textContent = `${rirPercent}%`;
+    const activeSeg = document.querySelector(`.rir-seg[data-level="${level}"]`);
+    if (activeSeg) activeSeg.classList.add("active");
   }
 
   function renderConclusion(data) {
     const r = data.result;
+    const infeasibleNotes = Object.values(r.options)
+      .filter((o) => !o.is_feasible)
+      .map((o) => `${o.label}(현금 ${fmtManwon(o.shortfall)} 추가 필요)`);
+
     if (r.best_option) {
       els.conclusionBadge.textContent = `최적 선택지: ${r.best_option_label}`;
       els.conclusionHeadline.textContent =
         `${data.region.region_name} 기준, '${r.best_option_label}'가 월 ${fmtManwon(r.best_monthly_cost)} (RIR ${r.best_rir_percent}%)으로 가장 유리합니다.`;
       const be = r.breakeven.jeonse_vs_wolse;
-      const beText = be !== null ? `전세-월세 손익분기 금리는 연 ${be}%입니다.` : "";
+      const beText = be !== null ? ` 전세-월세 손익분기 금리는 연 ${be}%입니다.` : "";
+      const exclText = infeasibleNotes.length
+        ? ` ※ 자금 부족 제외: ${infeasibleNotes.join(", ")}`
+        : "";
       els.conclusionSub.textContent =
-        `실행 가능한 대안 중 최고 비용 대비 월 ${fmtManwon(r.savings_vs_worst)}을 절감할 수 있습니다. ${beText}`;
+        `실행 가능한 대안 중 최고 비용 대비 월 ${fmtManwon(r.savings_vs_worst)}을 절감할 수 있습니다.${beText}${exclText}`;
+      renderRirTrafficLight(r.best_rir_percent);
     } else {
       els.conclusionBadge.textContent = "자금/대출 한도 주의";
       els.conclusionHeadline.textContent =
         `${data.region.region_name} 기준, 현재 보유 현금과 대출 한도로 실행 가능한 선택지가 없습니다.`;
-      els.conclusionSub.textContent = "보유 현금을 늘리거나 보증금이 낮은 지역/유형을 선택해 보세요.";
+      els.conclusionSub.textContent = infeasibleNotes.length
+        ? `자금 부족 내역: ${infeasibleNotes.join(", ")}`
+        : "보유 현금을 늘리거나 보증금이 낮은 지역/유형을 선택해 보세요.";
+      renderRirTrafficLight(null);
     }
   }
 
@@ -210,7 +265,6 @@
     const costs = keys.map((k) => opts[k].monthly_effective_cost);
     const rirs = keys.map((k) => opts[k].rir_percent || 0);
 
-    // Chart 1
     const ctx = document.getElementById("comparison-chart").getContext("2d");
     if (state.charts.comparison) state.charts.comparison.destroy();
     state.charts.comparison = new Chart(ctx, {
@@ -255,7 +309,6 @@
       },
     });
 
-    // Option detail cards
     els.optionCards.innerHTML = "";
     keys.forEach((k) => {
       const o = opts[k];
@@ -274,7 +327,7 @@
           <li><span>월 대출 이자 (${o.annual_loan_rate}%)</span><strong>${fmtManwon(o.monthly_interest)}</strong></li>
           <li><span>월 기회비용</span><strong>${fmtManwon(o.monthly_opportunity_cost)}</strong></li>
         </ul>
-        ${!o.is_feasible ? `<div class="shortfall-warn">자금 부족: ${fmtManwon(o.shortfall)} (대출 한도 초과)</div>` : ""}
+        ${!o.is_feasible ? `<div class="shortfall-warn">자금 부족 (현금 ${fmtManwon(o.shortfall)} 추가 필요)</div>` : ""}
       `;
       els.optionCards.appendChild(card);
     });
@@ -393,15 +446,83 @@
     els.regionTableBody.innerHTML = "";
     rows.forEach((r) => {
       const tr = document.createElement("tr");
+      const shareStr =
+        r.pure_jeonse_ratio_pct !== null && r.pure_jeonse_ratio_pct !== undefined
+          ? `${r.pure_jeonse_ratio_pct}%`
+          : "샘플";
       tr.innerHTML = `
         <td><strong>${r.region_name}</strong></td>
-        <td>${fmtManwon(r.jeonse_cost)} ${r.jeonse_feasible ? "" : "(한도초과)"}</td>
+        <td>${shareStr}</td>
+        <td>${fmtManwon(r.jeonse_cost)} ${r.jeonse_feasible ? "" : "(자금부족)"}</td>
         <td>${fmtManwon(r.banjeonse_cost)}</td>
         <td>${fmtManwon(r.wolse_cost)}</td>
         <td><strong>${r.best_option_label}</strong></td>
         <td>${r.best_rir_percent !== null ? `${r.best_rir_percent}%` : "-"}</td>
       `;
       els.regionTableBody.appendChild(tr);
+    });
+  }
+
+  function updateChatbotContext(data) {
+    if (!data) return;
+    const inp = data.result.inputs;
+    const bestLabel = data.result.best_option_label;
+    els.chatbotContextBar.textContent =
+      `${data.region.region_name} · 현금 ${fmtManwon(inp.cash)} · 소득 ${fmtManwon(inp.monthly_income)} · 금리 ${inp.annual_loan_rate}% · 최적: ${bestLabel}`;
+  }
+
+  function appendChatMessage(text, sender) {
+    const div = document.createElement("div");
+    div.className = `chat-msg ${sender === "user" ? "chat-msg-user" : "chat-msg-bot"}`;
+    div.textContent = text;
+    els.chatbotMessages.appendChild(div);
+    els.chatbotMessages.scrollTop = els.chatbotMessages.scrollHeight;
+  }
+
+  function sendChatMessage(rawText) {
+    const text = (rawText || "").trim();
+    if (!text) return;
+
+    appendChatMessage(text, "user");
+    els.chatbotInput.value = "";
+
+    // 추후 AI API 연동 시 state.latestData 컨텍스트를 함께 전송할 예정
+    const contextSnapshot = state.latestData
+      ? {
+          region: state.latestData.region.region_name,
+          inputs: state.latestData.result.inputs,
+          best_option: state.latestData.result.best_option_label,
+        }
+      : null;
+
+    void contextSnapshot;
+    appendChatMessage(
+      "AI 챗봇 API 연동 대기 중입니다. (현재 설정된 조건은 정상 인식됨)",
+      "bot"
+    );
+  }
+
+  function setupChatbot() {
+    els.chatbotFab.addEventListener("click", () => {
+      els.chatbotPanel.classList.toggle("hidden");
+      if (!els.chatbotPanel.classList.contains("hidden")) {
+        els.chatbotInput.focus();
+      }
+    });
+
+    els.chatbotClose.addEventListener("click", () => {
+      els.chatbotPanel.classList.add("hidden");
+    });
+
+    els.chatbotQuickChips.querySelectorAll(".quick-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        sendChatMessage(chip.dataset.q || chip.textContent);
+      });
+    });
+
+    els.chatbotForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendChatMessage(els.chatbotInput.value);
     });
   }
 
@@ -418,6 +539,12 @@
       clearActivePreset();
       runCalculation();
     });
+
+    if (els.housingTypeSelect) {
+      els.housingTypeSelect.addEventListener("change", () => {
+        runCalculation();
+      });
+    }
 
     els.policyToggle.addEventListener("change", () => {
       clearActivePreset();
@@ -438,8 +565,13 @@
 
   async function init() {
     setupTabs();
+    setupChatbot();
     bindEvents();
     const res = await fetch("/api/init");
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return;
+    }
     if (!res.ok) return;
     const data = await res.json();
     renderInitData(data);

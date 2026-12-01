@@ -1,33 +1,40 @@
 """
-공공 원자료(국토부·KOSIS·ECOS) 및 전처리 JSON 연동을 위한 표준 데이터 어댑터.
+공공 원자료(국토부 4종·ECOS·KOSIS) 및 전처리 JSON 연동을 위한 표준 데이터 어댑터.
 
-Step 2~4 단계에서는 data/processed/ 에 실데이터가 없으므로
-표준 스키마에 맞춘 임시 샘플 데이터를 반환하며,
-Step 5 에서 data/processed/*.json 또는 Open API가 투입되면 자동으로 실데이터 모드로 전환된다.
+data/processed/market_data.json 이 존재하면 자동으로 실데이터 모드로 전환되며,
+없을 경우 UI/수식 테스트용 샘플 데이터를 반환한다.
 """
 
 import json
 import os
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROCESSED_DIR = os.path.join(BASE_DIR, "data", "processed")
+MARKET_DATA_PATH = os.path.join(PROCESSED_DIR, "market_data.json")
 REGIONS_JSON_PATH = os.path.join(PROCESSED_DIR, "regions.json")
 MACRO_JSON_PATH = os.path.join(PROCESSED_DIR, "macro.json")
 METADATA_JSON_PATH = os.path.join(PROCESSED_DIR, "metadata.json")
 
+HOUSING_TYPE_OPTIONS: List[Dict[str, str]] = [
+    {"key": "all", "label": "전체 (통합)"},
+    {"key": "officetel", "label": "오피스텔"},
+    {"key": "rowhouse", "label": "연립다세대"},
+    {"key": "detached", "label": "단독·다가구"},
+    {"key": "apt", "label": "아파트"},
+]
 
-# ---------------------------------------------------------------------------
-# 임시 샘플 데이터 (Step 5 실데이터 투입 전 UI/수식 테스트용)
-# ---------------------------------------------------------------------------
+
 _SAMPLE_MACRO_INDICATORS: Dict[str, Any] = {
-    "base_jeonse_loan_rate": 3.85,      # 일반 전세자금대출 금리 (%)
-    "policy_loan_rate": 1.80,           # 청년 전용 정책대출 금리 (%)
-    "opportunity_deposit_rate": 3.00,   # 예금 기준 기회비용 금리 (%)
-    "youth_median_income": 280.0,       # 청년 1인 가구 기준 월소득 (만원)
-    "policy_loan_cap": 12000.0,         # 정책대출 최대 한도 (만원)
-    "general_loan_cap": 20000.0,        # 일반 전세대출 최대 한도 (만원)
-    "ltv_ratio": 0.80,                  # 보증금 대비 대출 한도 비율
+    "bok_base_rate": 3.00,
+    "base_jeonse_loan_rate": 3.85,
+    "policy_loan_rate": 1.80,
+    "opportunity_deposit_rate": 3.00,
+    "youth_median_income": 280.0,
+    "income_source_note": "기본 기준값 (추후 KOSIS 연동 예정)",
+    "policy_loan_cap": 12000.0,
+    "general_loan_cap": 20000.0,
+    "ltv_ratio": 0.80,
     "reference_period": "[샘플] 2025년 기준 임시값",
 }
 
@@ -36,7 +43,9 @@ _SAMPLE_REGIONS: List[Dict[str, Any]] = [
         "region_code": "11620",
         "region_name": "서울 관악구",
         "area_group": "서울 서남권 (대학가·청년 밀집)",
-        "area_desc": "전용 25~40㎡ 소형 기준",
+        "area_desc": "전용 25~40㎡ 소형 기준 (샘플)",
+        "pure_jeonse_ratio_pct": None,
+        "sample_count": None,
         "jeonse": {"label": "전세", "deposit": 15000.0, "monthly_rent": 0.0},
         "banjeonse": {"label": "반전세", "deposit": 7000.0, "monthly_rent": 35.0},
         "wolse": {"label": "월세", "deposit": 1000.0, "monthly_rent": 65.0},
@@ -45,7 +54,9 @@ _SAMPLE_REGIONS: List[Dict[str, Any]] = [
         "region_code": "11440",
         "region_name": "서울 마포구",
         "area_group": "서울 서북권 (직주근접)",
-        "area_desc": "전용 25~40㎡ 소형 기준",
+        "area_desc": "전용 25~40㎡ 소형 기준 (샘플)",
+        "pure_jeonse_ratio_pct": None,
+        "sample_count": None,
         "jeonse": {"label": "전세", "deposit": 21000.0, "monthly_rent": 0.0},
         "banjeonse": {"label": "반전세", "deposit": 10000.0, "monthly_rent": 50.0},
         "wolse": {"label": "월세", "deposit": 2000.0, "monthly_rent": 85.0},
@@ -54,7 +65,9 @@ _SAMPLE_REGIONS: List[Dict[str, Any]] = [
         "region_code": "11200",
         "region_name": "서울 성동구",
         "area_group": "서울 도심·동북권",
-        "area_desc": "전용 25~40㎡ 소형 기준",
+        "area_desc": "전용 25~40㎡ 소형 기준 (샘플)",
+        "pure_jeonse_ratio_pct": None,
+        "sample_count": None,
         "jeonse": {"label": "전세", "deposit": 22000.0, "monthly_rent": 0.0},
         "banjeonse": {"label": "반전세", "deposit": 10000.0, "monthly_rent": 55.0},
         "wolse": {"label": "월세", "deposit": 2000.0, "monthly_rent": 90.0},
@@ -63,7 +76,9 @@ _SAMPLE_REGIONS: List[Dict[str, Any]] = [
         "region_code": "11680",
         "region_name": "서울 강남구",
         "area_group": "서울 동남권",
-        "area_desc": "전용 25~40㎡ 소형 기준",
+        "area_desc": "전용 25~40㎡ 소형 기준 (샘플)",
+        "pure_jeonse_ratio_pct": None,
+        "sample_count": None,
         "jeonse": {"label": "전세", "deposit": 27000.0, "monthly_rent": 0.0},
         "banjeonse": {"label": "반전세", "deposit": 12000.0, "monthly_rent": 75.0},
         "wolse": {"label": "월세", "deposit": 3000.0, "monthly_rent": 115.0},
@@ -72,7 +87,9 @@ _SAMPLE_REGIONS: List[Dict[str, Any]] = [
         "region_code": "41117",
         "region_name": "경기 수원 영통구",
         "area_group": "경기 남부",
-        "area_desc": "전용 25~40㎡ 소형 기준",
+        "area_desc": "전용 25~40㎡ 소형 기준 (샘플)",
+        "pure_jeonse_ratio_pct": None,
+        "sample_count": None,
         "jeonse": {"label": "전세", "deposit": 13000.0, "monthly_rent": 0.0},
         "banjeonse": {"label": "반전세", "deposit": 6000.0, "monthly_rent": 30.0},
         "wolse": {"label": "월세", "deposit": 1000.0, "monthly_rent": 55.0},
@@ -81,7 +98,9 @@ _SAMPLE_REGIONS: List[Dict[str, Any]] = [
         "region_code": "41135",
         "region_name": "경기 성남 분당구",
         "area_group": "경기 남부 (판교 생활권)",
-        "area_desc": "전용 25~40㎡ 소형 기준",
+        "area_desc": "전용 25~40㎡ 소형 기준 (샘플)",
+        "pure_jeonse_ratio_pct": None,
+        "sample_count": None,
         "jeonse": {"label": "전세", "deposit": 19000.0, "monthly_rent": 0.0},
         "banjeonse": {"label": "반전세", "deposit": 9000.0, "monthly_rent": 45.0},
         "wolse": {"label": "월세", "deposit": 2000.0, "monthly_rent": 78.0},
@@ -138,27 +157,27 @@ _SAMPLE_PRESETS: List[Dict[str, Any]] = [
 _SAMPLE_METADATA: Dict[str, Any] = {
     "sources": [
         {
-            "name": "국토교통부 실거래가 공개시스템 (전·월세)",
-            "period": "[자료 확보 후 기입]",
-            "scope": "[자료 확보 후 기입 — 예: 수도권 전용 40㎡ 이하 연립·다세대/오피스텔]",
+            "name": "국토교통부 실거래가 공개시스템 (전·월세 4종)",
+            "period": "[원자료 수집 대기 중]",
+            "scope": "오피스텔 · 연립다세대 · 단독/다가구 · 아파트 전월세",
             "status": "pending",
         },
         {
-            "name": "한국은행 ECOS (전세자금대출 금리)",
-            "period": "[자료 확보 후 기입]",
-            "scope": "[자료 확보 후 기입 — 예: 예금은행 가계대출(전세자금대출) 신규취급액 기준]",
+            "name": "한국은행 ECOS (기준금리·전세대출·정기예금 금리)",
+            "period": "[원자료 수집 대기 중]",
+            "scope": "722Y001 · 121Y006 · 121Y002",
             "status": "pending",
         },
         {
-            "name": "통계청 KOSIS (청년 1인 가구 소득)",
-            "period": "[자료 확보 후 기입]",
-            "scope": "[자료 확보 후 기입 — 예: 가계금융복지조사 / 가계동향조사 청년 1인 가구]",
+            "name": "청년 1인 가구 월소득 기준",
+            "period": "기본 기준값(280만원) 적용",
+            "scope": "추후 KOSIS 연동 예정 (사용자가 슬라이더로 직접 조절 가능)",
             "status": "pending",
         },
     ],
-    "preprocessing_notes": "[자료 확보 후 기입 — 이상치·결측치 처리 기준, 중위값/평균값 집계 방식]",
-    "key_finding": "[자료 확보 후 기입 — 실데이터 분석을 통해 도출한 핵심 발견 1가지]",
-    "limitation": "[자료 확보 후 기입 — 데이터 기준 시점 차이, 관리비·보증보험료 미반영 등 한계 1가지]",
+    "preprocessing_notes": "전용면적 소형 주택 필터링 및 결측치·이상치 제거 기준 (collector.py 실행 시 실측 통계 자동 반영)",
+    "key_finding": "[실데이터 수집 후 자동 요약 또는 분석 결과 기입]",
+    "limitation": "청년 소득 기준은 현재 기본 기준값(280만원)을 사용 중이며 추후 KOSIS 연동 예정입니다. 관리비·전세보증보험료는 미반영됩니다.",
 }
 
 
@@ -169,43 +188,85 @@ def _load_json_if_exists(path: str) -> Any:
     return None
 
 
+def _load_market_data() -> Optional[Dict[str, Any]]:
+    return _load_json_if_exists(MARKET_DATA_PATH)
+
+
 def get_data_status() -> Dict[str, Any]:
-    """실데이터 JSON 존재 여부를 확인해 현재 데이터 모드를 반환한다."""
-    has_regions = os.path.isfile(REGIONS_JSON_PATH)
-    has_macro = os.path.isfile(MACRO_JSON_PATH)
-    is_verified = has_regions and has_macro
+    """실데이터 market_data.json 존재 여부를 확인해 현재 데이터 모드를 반환한다."""
+    market = _load_market_data()
+    if market is not None:
+        meta = market.get("meta", {})
+        period = meta.get("analysis_period", "-")
+        total_valid = int(meta.get("total_valid_count", 0))
+        return {
+            "mode": "verified",
+            "badge_text": f"실데이터 연동 완료 · {period} · {total_valid:,}건",
+            "generated_at": meta.get("generated_at"),
+            "analysis_period": period,
+            "total_valid_count": total_valid,
+        }
 
     return {
-        "mode": "verified" if is_verified else "sample",
-        "badge_text": (
-            "실데이터 검증 완료"
-            if is_verified
-            else "샘플 데이터 모드 — 원자료 연동 대기 중"
-        ),
-        "has_regions_json": has_regions,
-        "has_macro_json": has_macro,
+        "mode": "sample",
+        "badge_text": "샘플 데이터 모드 — 원자료 연동 대기 중",
+        "generated_at": None,
+        "analysis_period": None,
+        "total_valid_count": 0,
     }
 
 
 def get_macro_indicators() -> Dict[str, Any]:
     """거시·기준 지표 슬롯 데이터를 반환한다."""
+    market = _load_market_data()
+    if market is not None and "macro" in market:
+        return dict(market["macro"])
     data = _load_json_if_exists(MACRO_JSON_PATH)
     if data is not None:
         return data
     return dict(_SAMPLE_MACRO_INDICATORS)
 
 
-def get_regional_housing_data() -> List[Dict[str, Any]]:
-    """수도권 지역별 전·반전세·월세 시세 슬롯 데이터를 반환한다."""
+def get_housing_type_options() -> List[Dict[str, str]]:
+    """UI 주택 유형 필터 선택지 목록을 반환한다."""
+    return list(HOUSING_TYPE_OPTIONS)
+
+
+def get_regional_housing_data(housing_type: str = "all") -> List[Dict[str, Any]]:
+    """수도권 지역별 전·반전세·월세 시세 데이터를 반환한다 (housing_type 필터 지원)."""
+    market = _load_market_data()
+    if market is not None and "regions" in market:
+        results: List[Dict[str, Any]] = []
+        for reg in market["regions"]:
+            by_type = reg.get("by_type", {})
+            bucket = by_type.get(housing_type) or by_type.get("all") or {}
+            jeonse = bucket.get("jeonse") or {"label": "전세", "deposit": 0.0, "monthly_rent": 0.0}
+            banjeonse = bucket.get("banjeonse") or {"label": "반전세", "deposit": 0.0, "monthly_rent": 0.0}
+            wolse = bucket.get("wolse") or {"label": "월세", "deposit": 0.0, "monthly_rent": 0.0}
+            results.append({
+                "region_code": reg["region_code"],
+                "region_name": reg["region_name"],
+                "area_group": reg["area_group"],
+                "area_desc": reg.get("area_desc", "소형 주택 실거래 기준"),
+                "housing_type": housing_type,
+                "sample_count": bucket.get("count", 0),
+                "pure_jeonse_ratio_pct": bucket.get("pure_jeonse_ratio_pct"),
+                "wolse_ratio_pct": bucket.get("wolse_ratio_pct"),
+                "jeonse": jeonse,
+                "banjeonse": banjeonse,
+                "wolse": wolse,
+            })
+        return results
+
     data = _load_json_if_exists(REGIONS_JSON_PATH)
     if data is not None:
         return data
     return list(_SAMPLE_REGIONS)
 
 
-def get_region_by_code(region_code: str) -> Dict[str, Any]:
-    """지역 코드로 해당 지역 데이터를 조회한다. 없으면 첫 번째 지역 반환."""
-    regions = get_regional_housing_data()
+def get_region_by_code(region_code: str, housing_type: str = "all") -> Dict[str, Any]:
+    """지역 코드와 주택 유형으로 해당 지역 데이터를 조회한다."""
+    regions = get_regional_housing_data(housing_type=housing_type)
     for reg in regions:
         if reg["region_code"] == region_code:
             return reg
@@ -218,7 +279,79 @@ def get_presets() -> List[Dict[str, Any]]:
 
 
 def get_methodology_metadata() -> Dict[str, Any]:
-    """탭 4 출처·전처리·발견·한계 메타데이터 슬롯을 반환한다."""
+    """탭 4 출처·전처리·발견·한계 메타데이터를 반환한다."""
+    market = _load_market_data()
+    if market is not None:
+        meta = market.get("meta", {})
+        clean_stats = meta.get("clean_stats", {})
+        by_type = meta.get("by_type_counts", {})
+        period = meta.get("analysis_period", "-")
+        total_raw = meta.get("total_raw_count", 0)
+        total_valid = meta.get("total_valid_count", 0)
+        removed = meta.get("removed_count", 0)
+        max_area = meta.get("max_area_sqm", 60)
+        ecos = meta.get("ecos_rates", {})
+
+        # 전체 순수 전세 비율 계산 (집계용)
+        regions = market.get("regions", [])
+        avg_jeonse_share = [
+            r.get("pure_jeonse_ratio_pct")
+            for r in regions
+            if r.get("pure_jeonse_ratio_pct") is not None
+        ]
+        mean_jeonse_pct = (
+            round(sum(avg_jeonse_share) / len(avg_jeonse_share), 1)
+            if avg_jeonse_share
+            else None
+        )
+
+        return {
+            "sources": [
+                {
+                    "name": "국토교통부 실거래가 공개시스템 (전·월세 4종)",
+                    "period": f"{period} (수집일시: {meta.get('generated_at', '-')})",
+                    "scope": (
+                        f"전용 {int(max_area)}㎡ 이하 · 유효 {total_valid:,}건 "
+                        f"(오피스텔 {by_type.get('officetel', 0):,}, 연립다세대 {by_type.get('rowhouse', 0):,}, "
+                        f"단독·다가구 {by_type.get('detached', 0):,}, 아파트 {by_type.get('apt', 0):,})"
+                    ),
+                    "status": "verified",
+                },
+                {
+                    "name": "한국은행 ECOS (기준금리·전세대출·정기예금 금리)",
+                    "period": ecos.get("base_jeonse_loan_rate_time") or "최신 조회 기준",
+                    "scope": (
+                        f"기준금리 {ecos.get('bok_base_rate', '-')}%, "
+                        f"전세대출 {ecos.get('base_jeonse_loan_rate', '-')}%, "
+                        f"정기예금 {ecos.get('opportunity_deposit_rate', '-')}%"
+                    ),
+                    "status": "verified" if ecos else "pending",
+                },
+                {
+                    "name": "청년 1인 가구 월소득 기준",
+                    "period": "기본 기준값(280만원) 적용",
+                    "scope": "추후 KOSIS 연동 예정 (사용자가 슬라이더로 직접 조절 가능)",
+                    "status": "pending",
+                },
+            ],
+            "preprocessing_notes": (
+                f"원본 {total_raw:,}건 중 결측치({clean_stats.get('removed_missing', 0):,}건)·"
+                f"이상치({clean_stats.get('removed_outlier', 0):,}건)·"
+                f"면적 {int(max_area)}㎡ 초과({clean_stats.get('removed_area_over_limit', 0):,}건) "
+                f"총 {removed:,}건을 제거하고, 유효 {total_valid:,}건의 중위값·사분위수(Q1·Q3)로 대표 구간을 산출했습니다."
+            ),
+            "key_finding": (
+                f"분석 대상 수도권 지역 소형 주택의 평균 순수 전세 거래 비중은 {mean_jeonse_pct}%이며, "
+                "보증부 월세·반전세 비중이 높아 보유 현금과 대출 금리에 따라 최적 주거 형태가 크게 갈립니다."
+                if mean_jeonse_pct is not None
+                else "수집된 실거래가 기반으로 지역·주택유형별 전·월세 실질 주거비 차이를 확인할 수 있습니다."
+            ),
+            "limitation": (
+                "청년 소득은 기본 기준값(280만원)을 적용했으며 추후 KOSIS 연동 예정입니다. "
+                "또한 실거래 신고 기준이므로 공동주택 관리비·전세보증보험료 등 부대비용은 포함되지 않습니다."
+            ),
+        }
+
     data = _load_json_if_exists(METADATA_JSON_PATH)
     if data is not None:
         return data

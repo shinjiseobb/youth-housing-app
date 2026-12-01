@@ -12,13 +12,15 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- 상단 헤더 & 상태 배지 -->
+    <!-- 슬림 상단 헤더 & 기준 지표 티커 -->
     <header class="top-header">
       <div class="header-main">
         <div class="title-group">
-          <span class="eyebrow">YOUTH HOUSING DECISION SUPPORT</span>
-          <h1>청년 1인 가구 전·반전세·월세 실질 주거비 비교</h1>
-          <p class="subtitle">보유 자금·월 소득·대출 금리를 반영해 월 실질 주거비(월세+대출이자+기회비용)와 RIR을 비교합니다.</p>
+          <div class="title-inline">
+            <span class="eyebrow">YOUTH HOUSING</span>
+            <h1>청년 1인 가구 전·반전세·월세 실질 주거비 비교</h1>
+          </div>
+          <p class="subtitle">보유 자금·월 소득·대출 금리 기반 월 실질 주거비(월세+대출이자+기회비용) &amp; RIR 시뮬레이터</p>
         </div>
         <div class="header-actions">
           <div id="data-status-badge" class="status-badge status-sample">
@@ -31,14 +33,13 @@
         </div>
       </div>
 
-      <!-- 기준 지표 티커 -->
       <div class="macro-ticker" id="macro-ticker">
         <div class="ticker-item">
-          <span class="ticker-label">일반 전세대출 금리</span>
+          <span class="ticker-label">일반 전세금리</span>
           <strong class="ticker-value" id="ticker-base-rate">-</strong>
         </div>
         <div class="ticker-item">
-          <span class="ticker-label">청년 정책대출 금리</span>
+          <span class="ticker-label">청년 정책금리</span>
           <strong class="ticker-value" id="ticker-policy-rate">-</strong>
         </div>
         <div class="ticker-item">
@@ -46,7 +47,7 @@
           <strong class="ticker-value" id="ticker-income">-</strong>
         </div>
         <div class="ticker-item">
-          <span class="ticker-label">기회비용 예금금리</span>
+          <span class="ticker-label">예금 기회비용</span>
           <strong class="ticker-value" id="ticker-opp-rate">-</strong>
         </div>
         <div class="ticker-item">
@@ -56,21 +57,32 @@
       </div>
     </header>
 
-    <!-- 원클릭 시연 프리셋 -->
-    <section class="preset-bar">
-      <span class="preset-bar-label">시연 프리셋</span>
-      <div id="preset-buttons" class="preset-buttons"></div>
-    </section>
-
     <!-- 메인 레이아웃: 좌측 컨트롤 패널 + 우측 스토리텔링/차트 영역 -->
     <main class="main-grid">
       <aside class="control-panel card">
+        <!-- 시연 프리셋 (칩 형태) -->
+        <div class="panel-preset-section">
+          <span class="panel-section-label">빠른 시연 프리셋</span>
+          <div id="preset-buttons" class="preset-chips"></div>
+        </div>
+
         <h2 class="panel-title">내 조건 설정</h2>
 
         <div class="control-group">
           <label for="region-select">비교 지역 (소형 주택)</label>
           <select id="region-select" class="select-input"></select>
           <small id="region-area-desc" class="help-text">-</small>
+        </div>
+
+        <div class="control-group">
+          <label for="housing-type-select">주택 유형 필터</label>
+          <select id="housing-type-select" class="select-input">
+            <option value="all">전체 (통합)</option>
+            <option value="officetel">오피스텔</option>
+            <option value="rowhouse">연립다세대</option>
+            <option value="detached">단독·다가구</option>
+            <option value="apt">아파트</option>
+          </select>
         </div>
 
         <div class="control-group">
@@ -94,7 +106,10 @@
         <div class="control-group">
           <div class="label-row">
             <label for="rate-slider">대출 금리 (연)</label>
-            <strong id="rate-value" class="value-pill">3.85%</strong>
+            <div class="rate-pill-group">
+              <span id="policy-badge" class="policy-active-badge hidden">정책금리 적용 중</span>
+              <strong id="rate-value" class="value-pill">3.85%</strong>
+            </div>
           </div>
           <input type="range" id="rate-slider" min="1.0" max="7.0" step="0.05" value="3.85" />
           <div class="range-bounds"><span>1.0%</span><span>7.0%</span></div>
@@ -120,11 +135,26 @@
       </aside>
 
       <section class="content-area">
-        <!-- 최적 선택지 결론 배지 -->
+        <!-- 최적 선택지 결론 배지 + RIR 3단계 신호등 바 -->
         <div id="conclusion-banner" class="conclusion-banner card">
-          <div class="conclusion-badge" id="conclusion-badge">최적 선택지 분석 중</div>
-          <p class="conclusion-headline" id="conclusion-headline">조건을 불러오고 있습니다...</p>
-          <p class="conclusion-sub" id="conclusion-sub"></p>
+          <div class="conclusion-top">
+            <div class="conclusion-text-col">
+              <div class="conclusion-badge" id="conclusion-badge">최적 선택지 분석 중</div>
+              <p class="conclusion-headline" id="conclusion-headline">조건을 불러오고 있습니다...</p>
+              <p class="conclusion-sub" id="conclusion-sub"></p>
+            </div>
+            <div class="rir-traffic-box" id="rir-traffic-box">
+              <div class="rir-traffic-header">
+                <span>RIR 주거비 부담 신호등</span>
+                <strong id="rir-traffic-value">-</strong>
+              </div>
+              <div class="rir-traffic-bar">
+                <div class="rir-seg rir-seg-safe" data-level="safe">안정 ≤20%</div>
+                <div class="rir-seg rir-seg-moderate" data-level="moderate">주의 20~30%</div>
+                <div class="rir-seg rir-seg-burden" data-level="burden">과부담 &gt;30%</div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- 4개 탭 네비게이션 -->
@@ -140,7 +170,7 @@
           <div class="card chart-card">
             <div class="card-header">
               <h3>전세 · 반전세 · 월세 월 실질 주거비 및 RIR(%) 비교</h3>
-              <span class="card-note">단위: 만원/월 · RIR 30% 이상 과부담</span>
+              <span class="card-note">단위: 만원/월 · RIR 30% 초과 시 과부담</span>
             </div>
             <div class="chart-wrap">
               <canvas id="comparison-chart"></canvas>
@@ -182,6 +212,7 @@
               <thead>
                 <tr>
                   <th>지역</th>
+                  <th>순수전세 비중</th>
                   <th>전세 (월)</th>
                   <th>반전세 (월)</th>
                   <th>월세 (월)</th>
@@ -235,6 +266,49 @@
       </section>
     </main>
   </div>
+
+  <!-- 우측 하단 플로팅 AI 챗봇 -->
+  <button id="chatbot-fab" class="chatbot-fab" type="button" aria-label="AI 주거비 상담 챗봇 열기">
+    <span class="chatbot-fab-icon">AI</span>
+    <span class="chatbot-fab-label">주거비 상담</span>
+  </button>
+
+  <section id="chatbot-panel" class="chatbot-panel card hidden" aria-label="AI 주거비 상담 창">
+    <header class="chatbot-header">
+      <div>
+        <strong class="chatbot-title">AI 주거비 의사결정 어시스턴트</strong>
+        <span class="chatbot-subtitle">API 연동 준비 완료</span>
+      </div>
+      <button id="chatbot-close" class="chatbot-close" type="button" aria-label="챗봇 닫기">✕</button>
+    </header>
+
+    <div id="chatbot-context-bar" class="chatbot-context-bar">
+      조건 불러오는 중...
+    </div>
+
+    <div id="chatbot-messages" class="chatbot-messages">
+      <div class="chat-msg chat-msg-bot">
+        안녕하세요! 현재 설정하신 지역·보유 현금·소득·금리 조건을 바탕으로 전·반전세·월세 선택을 도와드릴 준비가 되어 있습니다. 아래 추천 질문을 눌러보세요.
+      </div>
+    </div>
+
+    <div class="chatbot-quick-chips" id="chatbot-quick-chips">
+      <button type="button" class="quick-chip" data-q="내 조건에서 반전세 vs 월세 장단점은?">내 조건에서 반전세 vs 월세 장단점은?</button>
+      <button type="button" class="quick-chip" data-q="금리가 1% 오르면 어떻게 되나요?">금리가 1% 오르면 어떻게 되나요?</button>
+      <button type="button" class="quick-chip" data-q="자금을 줄이는 현실적인 팁 알려줘">자금을 줄이는 현실적인 팁 알려줘</button>
+    </div>
+
+    <form id="chatbot-form" class="chatbot-input-row">
+      <input
+        id="chatbot-input"
+        type="text"
+        class="chatbot-input"
+        placeholder="주거비 관련 질문을 입력하세요..."
+        autocomplete="off"
+      />
+      <button type="submit" class="chatbot-send-btn">전송</button>
+    </form>
+  </section>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
