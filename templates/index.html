@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>청년 1인 가구 주거비·RIR 의사결정 시뮬레이터</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 상단 헤더 & 상태 배지 -->
+    <header class="top-header">
+      <div class="header-main">
+        <div class="title-group">
+          <span class="eyebrow">YOUTH HOUSING DECISION SUPPORT</span>
+          <h1>청년 1인 가구 전·반전세·월세 실질 주거비 비교</h1>
+          <p class="subtitle">보유 자금·월 소득·대출 금리를 반영해 월 실질 주거비(월세+대출이자+기회비용)와 RIR을 비교합니다.</p>
+        </div>
+        <div id="data-status-badge" class="status-badge status-sample">
+          <span class="status-dot"></span>
+          <span id="data-status-text">샘플 데이터 모드 — 원자료 연동 대기 중</span>
+        </div>
+      </div>
+
+      <!-- 기준 지표 티커 -->
+      <div class="macro-ticker" id="macro-ticker">
+        <div class="ticker-item">
+          <span class="ticker-label">일반 전세대출 금리</span>
+          <strong class="ticker-value" id="ticker-base-rate">-</strong>
+        </div>
+        <div class="ticker-item">
+          <span class="ticker-label">청년 정책대출 금리</span>
+          <strong class="ticker-value" id="ticker-policy-rate">-</strong>
+        </div>
+        <div class="ticker-item">
+          <span class="ticker-label">청년 기준 월소득</span>
+          <strong class="ticker-value" id="ticker-income">-</strong>
+        </div>
+        <div class="ticker-item">
+          <span class="ticker-label">기회비용 예금금리</span>
+          <strong class="ticker-value" id="ticker-opp-rate">-</strong>
+        </div>
+        <div class="ticker-item">
+          <span class="ticker-label">데이터 기준</span>
+          <strong class="ticker-value" id="ticker-period">-</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- 원클릭 시연 프리셋 -->
+    <section class="preset-bar">
+      <span class="preset-bar-label">시연 프리셋</span>
+      <div id="preset-buttons" class="preset-buttons"></div>
+    </section>
+
+    <!-- 메인 레이아웃: 좌측 컨트롤 패널 + 우측 스토리텔링/차트 영역 -->
+    <main class="main-grid">
+      <aside class="control-panel card">
+        <h2 class="panel-title">내 조건 설정</h2>
+
+        <div class="control-group">
+          <label for="region-select">비교 지역 (소형 주택)</label>
+          <select id="region-select" class="select-input"></select>
+          <small id="region-area-desc" class="help-text">-</small>
+        </div>
+
+        <div class="control-group">
+          <div class="label-row">
+            <label for="cash-slider">보유 현금</label>
+            <strong id="cash-value" class="value-pill">3,000만원</strong>
+          </div>
+          <input type="range" id="cash-slider" min="0" max="15000" step="500" value="3000" />
+          <div class="range-bounds"><span>0원</span><span>1억 5천만</span></div>
+        </div>
+
+        <div class="control-group">
+          <div class="label-row">
+            <label for="income-slider">월 소득 (세후)</label>
+            <strong id="income-value" class="value-pill">260만원</strong>
+          </div>
+          <input type="range" id="income-slider" min="150" max="600" step="10" value="260" />
+          <div class="range-bounds"><span>150만</span><span>600만</span></div>
+        </div>
+
+        <div class="control-group">
+          <div class="label-row">
+            <label for="rate-slider">대출 금리 (연)</label>
+            <strong id="rate-value" class="value-pill">3.85%</strong>
+          </div>
+          <input type="range" id="rate-slider" min="1.0" max="7.0" step="0.05" value="3.85" />
+          <div class="range-bounds"><span>1.0%</span><span>7.0%</span></div>
+        </div>
+
+        <div class="toggle-list">
+          <label class="toggle-item">
+            <div>
+              <span class="toggle-title">청년 정책대출 적용</span>
+              <span class="toggle-desc">정책 금리 및 한도(1.2억) 자동 반영</span>
+            </div>
+            <input type="checkbox" id="policy-toggle" />
+          </label>
+
+          <label class="toggle-item">
+            <div>
+              <span class="toggle-title">자기자본 기회비용 반영</span>
+              <span class="toggle-desc">보증금에 묶인 현금의 예금이자 포함</span>
+            </div>
+            <input type="checkbox" id="opp-toggle" />
+          </label>
+        </div>
+      </aside>
+
+      <section class="content-area">
+        <!-- 최적 선택지 결론 배지 -->
+        <div id="conclusion-banner" class="conclusion-banner card">
+          <div class="conclusion-badge" id="conclusion-badge">최적 선택지 분석 중</div>
+          <p class="conclusion-headline" id="conclusion-headline">조건을 불러오고 있습니다...</p>
+          <p class="conclusion-sub" id="conclusion-sub"></p>
+        </div>
+
+        <!-- 4개 탭 네비게이션 -->
+        <nav class="tab-nav" role="tablist">
+          <button class="tab-btn active" data-tab="tab1">1. 주거비 &amp; RIR 비교</button>
+          <button class="tab-btn" data-tab="tab2">2. 금리 손익분기 분석</button>
+          <button class="tab-btn" data-tab="tab3">3. 수도권 지역별 비교</button>
+          <button class="tab-btn" data-tab="tab4">4. 출처·계산식·발견·한계</button>
+        </nav>
+
+        <!-- 탭 1: 전세·반전세·월세 비교 -->
+        <div id="tab1" class="tab-panel active">
+          <div class="card chart-card">
+            <div class="card-header">
+              <h3>전세 · 반전세 · 월세 월 실질 주거비 및 RIR(%) 비교</h3>
+              <span class="card-note">단위: 만원/월 · RIR 30% 이상 과부담</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="comparison-chart"></canvas>
+            </div>
+          </div>
+
+          <div id="option-cards" class="option-cards-grid"></div>
+        </div>
+
+        <!-- 탭 2: 금리 손익분기 선그래프 -->
+        <div id="tab2" class="tab-panel">
+          <div class="card chart-card">
+            <div class="card-header">
+              <h3>대출 금리 변화(1.0%~7.0%)에 따른 월 실질 주거비 추이</h3>
+              <span class="card-note">금리 상승 시 전세 부담이 가파르게 증가</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="breakeven-chart"></canvas>
+            </div>
+          </div>
+
+          <div class="breakeven-summary-grid" id="breakeven-summary"></div>
+        </div>
+
+        <!-- 탭 3: 수도권 지역별 비교 -->
+        <div id="tab3" class="tab-panel">
+          <div class="card chart-card">
+            <div class="card-header">
+              <h3>수도권 주요 지역별 전세 · 반전세 · 월세 월 실질 주거비</h3>
+              <span class="card-note">현재 설정한 현금·소득·금리 조건 기준</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="region-chart"></canvas>
+            </div>
+          </div>
+
+          <div class="card table-card">
+            <table class="region-table">
+              <thead>
+                <tr>
+                  <th>지역</th>
+                  <th>전세 (월)</th>
+                  <th>반전세 (월)</th>
+                  <th>월세 (월)</th>
+                  <th>최적 선택지</th>
+                  <th>최적 RIR</th>
+                </tr>
+              </thead>
+              <tbody id="region-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 탭 4: 데이터 출처·계산식·발견·한계 -->
+        <div id="tab4" class="tab-panel">
+          <div class="meta-grid">
+            <div class="card meta-card">
+              <h3>핵심 계산 수식</h3>
+              <ul class="formula-list">
+                <li><strong>필요 대출액</strong> = max(0, 보증금 − 보유 현금), 한도 = min(보증금 × LTV 80%, 대출상한)</li>
+                <li><strong>월 대출 이자</strong> = 실행 대출액 × (연 대출금리 ÷ 100) ÷ 12</li>
+                <li><strong>월 기회비용 (선택)</strong> = min(보유 현금, 보증금) × (예금금리 ÷ 100) ÷ 12</li>
+                <li><strong>월 실질 주거비</strong> = 월세 + 월 대출 이자 + 월 기회비용</li>
+                <li><strong>RIR (소득 대비 주거비 비율)</strong> = (월 실질 주거비 ÷ 월 소득) × 100 (%)</li>
+                <li><strong>손익분기 금리 r*</strong> = ((월세B + 기회비용B − 월세A − 기회비용A) × 1,200) ÷ (대출A − 대출B)</li>
+              </ul>
+            </div>
+
+            <div class="card meta-card">
+              <h3>공공 원자료 출처 (연동 슬롯)</h3>
+              <div id="metadata-sources"></div>
+            </div>
+
+            <div class="card meta-card">
+              <h3>전처리 및 결측치 처리 기준</h3>
+              <p id="metadata-preprocessing" class="meta-placeholder">-</p>
+            </div>
+
+            <div class="card meta-card">
+              <h3>핵심 발견 (Key Finding) &amp; 한계점</h3>
+              <div class="finding-block">
+                <span class="finding-tag">발견 1</span>
+                <p id="metadata-finding" class="meta-placeholder">-</p>
+              </div>
+              <div class="finding-block">
+                <span class="finding-tag tag-warn">한계 1</span>
+                <p id="metadata-limitation" class="meta-placeholder">-</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
