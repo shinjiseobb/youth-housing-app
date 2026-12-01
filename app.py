@@ -1,6 +1,8 @@
-import os
+import hmac
 import logging
-from flask import Flask, jsonify, render_template, request
+import os
+import secrets
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from dotenv import load_dotenv
 
 from data_loader import (
@@ -23,6 +25,53 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
+app.secret_key = os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(32)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+_PUBLIC_PATHS = {"/login", "/logout", "/health"}
+
+
+@app.before_request
+def require_authentication():
+    """비로그인 사용자의 모든 페이지 및 API 접근을 차단한다."""
+    path = request.path
+    if path in _PUBLIC_PATHS or path.startswith("/static/"):
+        return None
+    if session.get("authenticated") is True:
+        return None
+    if path.startswith("/api/"):
+        return jsonify({"error": "Unauthorized", "message": "로그인이 필요합니다."}), 401
+    return redirect(url_for("login"))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    """4자리 사이트 접속 비밀번호 인증 화면 및 검증 처리."""
+    if session.get("authenticated") is True:
+        return redirect(url_for("index"))
+
+    error = None
+    if request.method == "POST":
+        submitted = request.form.get("password", "").strip()
+        expected = os.getenv("SITE_PASSWORD", "0301")
+        if hmac.compare_digest(submitted.encode("utf-8"), expected.encode("utf-8")):
+            session["authenticated"] = True
+            logger.info("[AUTH] 로그인 성공")
+            return redirect(url_for("index"))
+        logger.warning("[AUTH] 로그인 실패 (잘못된 비밀번호)")
+        error = "비밀번호가 올바르지 않습니다. 다시 확인해 주세요."
+        return render_template("login.html", error=error), 401
+
+    return render_template("login.html", error=error)
+
+
+@app.route("/logout", methods=["GET", "POST"])
+def logout():
+    """세션을 비우고 로그인 화면으로 이동한다."""
+    session.clear()
+    logger.info("[AUTH] 로그아웃 처리")
+    return redirect(url_for("login"))
 
 
 def _is_key_configured(env_name: str, placeholder: str) -> bool:

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>접속 인증 — 청년 1인 가구 주거비·RIR 시뮬레이터</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body class="login-body">
+  <main class="login-container">
+    <section class="card login-card">
+      <div class="login-header">
+        <span class="eyebrow">YOUTH HOUSING DECISION SUPPORT</span>
+        <h1>접속 비밀번호 입력</h1>
+        <p class="login-desc">
+          청년 1인 가구 전·반전세·월세 실질 주거비 시뮬레이터에 입장하려면 4자리 비밀번호를 입력해 주세요.
+        </p>
+      </div>
+
+      {% if error %}
+      <div class="login-error" role="alert">
+        {{ error }}
+      </div>
+      {% endif %}
+
+      <form method="POST" action="{{ url_for('login') }}" class="login-form">
+        <label for="password-input" class="login-label">비밀번호 (숫자 4자리)</label>
+        <input
+          id="password-input"
+          name="password"
+          type="password"
+          inputmode="numeric"
+          maxlength="4"
+          pattern="[0-9]*"
+          autocomplete="current-password"
+          placeholder="••••"
+          class="login-input"
+          autofocus
+          required
+        />
+        <button type="submit" class="login-submit-btn">입장하기</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
