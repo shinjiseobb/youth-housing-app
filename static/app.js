@@ -44,6 +44,11 @@
     metaPreprocessing: document.getElementById("metadata-preprocessing"),
     metaFinding: document.getElementById("metadata-finding"),
     metaLimitation: document.getElementById("metadata-limitation"),
+    verificationLogBox: document.getElementById("verification-log-box"),
+    copyFullLogBtn: document.getElementById("copy-full-log-btn"),
+    copySummaryLogBtn: document.getElementById("copy-summary-log-btn"),
+    copyToast: document.getElementById("copy-toast"),
+    exportChartPngBtn: document.getElementById("export-chart-png-btn"),
     chatbotFab: document.getElementById("chatbot-fab"),
     chatbotPanel: document.getElementById("chatbot-panel"),
     chatbotClose: document.getElementById("chatbot-close"),
@@ -208,6 +213,7 @@
     renderTab1(data);
     renderTab2(data);
     renderTab3(data);
+    renderVerificationLog(data);
     updateChatbotContext(data);
   }
 
@@ -463,6 +469,122 @@
     });
   }
 
+  function buildVerificationLogText(data, summaryOnly = false) {
+    if (!data || !data.logs) return "로그 데이터가 없습니다.";
+    const rawLog = data.logs.raw_verification || {};
+    const trace = data.logs.realtime_trace || {};
+    const rep = rawLog.representative_calculation || {};
+    const clean = rawLog.cleaning_stats || {};
+
+    const summaryLines = [
+      "[대표 수치 검증 요약]",
+      `- 실행 시각: ${rawLog.executed_at_kst || "-"}`,
+      `- 분석 기간: ${rawLog.analysis_period || "-"} (소형 기준: 전용 ${rawLog.max_area_sqm ?? "-"}㎡ 이하)`,
+      `- 유효 표본: 총 ${clean.total_valid ?? 0}건 (원본 ${clean.total_raw ?? 0}건 중 결측/이상치/면적초과 ${clean.removed_total ?? 0}건 제거)`,
+      rep.formula_summary ? `- 원자료 대표 수식: ${rep.formula_summary}` : "- 원자료 대표 수식: (표본 없음)",
+      `- 현재 화면 결론: ${trace.region_name} (${trace.housing_type}) · 현금 ${fmtManwon(trace.inputs?.cash)} · 소득 ${fmtManwon(trace.inputs?.monthly_income)} · 금리 ${trace.inputs?.annual_loan_rate}% → 최적 '${trace.best_option}' (월 ${fmtManwon(trace.best_monthly_cost)}, RIR ${trace.best_rir_percent}%)`,
+    ];
+
+    if (summaryOnly) {
+      return summaryLines.join("\n");
+    }
+
+    const sourceLines = (rawLog.raw_sources || []).map(
+      (s) => `  · ${s.source} | 기간: ${s.period} | 상태: ${s.status} | 원본 ${s.raw_count}건 → 유효 ${s.valid_count}건`
+    );
+
+    const stepLines = (trace.steps || []).map(
+      (st) =>
+        `  · [${st.option}] 보증금 ${st.deposit}만 / 월세 ${st.monthly_rent}만\n` +
+        `    대출: ${st.loan_formula}\n` +
+        `    이자: ${st.interest_formula}\n` +
+        `    월 실질 주거비: ${st.effective_cost_formula}\n` +
+        `    RIR: ${st.rir_numerator} / ${st.rir_denominator} × 100 = ${st.rir_percent}%` +
+        (st.is_feasible ? "" : ` (자금 부족: ${st.shortfall}만원 추가 필요)`)
+    );
+
+    return [
+      "============================================================",
+      "1) 원자료 출처 & 수집 요약",
+      "============================================================",
+      `실행 시각(KST): ${rawLog.executed_at_kst || "-"}`,
+      `분석 기간: ${rawLog.analysis_period || "-"} (전용 ${rawLog.max_area_sqm ?? "-"}㎡ 이하)`,
+      `정제 통계: 원본 ${clean.total_raw ?? 0}건 -> 유효 ${clean.total_valid ?? 0}건 (결측 ${clean.removed_missing ?? 0}, 이상치 ${clean.removed_outlier ?? 0}, 면적초과 ${clean.removed_area_over_limit ?? 0})`,
+      ...sourceLines,
+      "",
+      "============================================================",
+      "2) 원자료 직접 계산 대표 수치 & 수식 검증 로그",
+      "============================================================",
+      rep.formula_summary || "(원자료 대표 수치 없음)",
+      rep.pure_jeonse_denominator
+        ? `  · 순수전세 비중(분자/분모): ${rep.pure_jeonse_numerator} / ${rep.pure_jeonse_denominator} = ${rep.pure_jeonse_ratio_pct}%`
+        : "  · 순수전세 비중(분자/분모): 샘플 모드 (원자료 수집 후 산출)",
+      `  · RIR 검증(분자/분모): ${rep.jeonse_rir_numerator ?? "-"} / ${rep.jeonse_rir_denominator ?? "-"} × 100 = ${rep.jeonse_rir_pct ?? "-"}%`,
+      "",
+      "============================================================",
+      "3) 현재 화면 차트 / 계산 조건 스냅샷",
+      "============================================================",
+      `URL: ${window.location.href}`,
+      `지역: ${trace.region_name} | 주택유형: ${trace.housing_type}`,
+      `입력: 보유현금 ${fmtManwon(trace.inputs?.cash)}, 월소득 ${fmtManwon(trace.inputs?.monthly_income)}, 대출금리 ${trace.inputs?.annual_loan_rate}%, 기회비용 반영=${trace.inputs?.include_opportunity_cost}`,
+      `결론: 최적 '${trace.best_option}' (월 ${fmtManwon(trace.best_monthly_cost)}, RIR ${trace.best_rir_percent}%) | 전세-월세 손익분기 금리: ${trace.breakeven_jeonse_vs_wolse ?? "-"}%`,
+      ...stepLines,
+    ].join("\n");
+  }
+
+  function renderVerificationLog(data) {
+    if (!els.verificationLogBox) return;
+    els.verificationLogBox.textContent = buildVerificationLogText(data, false);
+  }
+
+  async function copyToClipboard(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      if (els.copyToast) {
+        els.copyToast.classList.remove("hidden");
+        setTimeout(() => els.copyToast.classList.add("hidden"), 2000);
+      }
+    } catch (err) {
+      console.error("클립보드 복사 실패:", err);
+    }
+  }
+
+  function setupExportAndLogActions() {
+    if (els.copyFullLogBtn) {
+      els.copyFullLogBtn.addEventListener("click", () => {
+        const txt = buildVerificationLogText(state.latestData, false);
+        copyToClipboard(txt);
+      });
+    }
+    if (els.copySummaryLogBtn) {
+      els.copySummaryLogBtn.addEventListener("click", () => {
+        const txt = buildVerificationLogText(state.latestData, true);
+        copyToClipboard(txt);
+      });
+    }
+    if (els.exportChartPngBtn) {
+      els.exportChartPngBtn.addEventListener("click", () => {
+        if (!state.charts.comparison) return;
+        const url = state.charts.comparison.toBase64Image("image/png", 1.0);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `youth-housing-chart-${Date.now()}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      });
+    }
+  }
+
   function updateChatbotContext(data) {
     if (!data) return;
     const inp = data.result.inputs;
@@ -566,6 +688,7 @@
   async function init() {
     setupTabs();
     setupChatbot();
+    setupExportAndLogActions();
     bindEvents();
     const res = await fetch("/api/init");
     if (res.status === 401) {

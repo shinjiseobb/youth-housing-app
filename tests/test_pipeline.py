@@ -140,6 +140,33 @@ class TestMolitAndEcosPipeline(unittest.TestCase):
                 meta = data_loader.get_methodology_metadata()
                 self.assertIn("추후 KOSIS 연동 예정", meta["limitation"])
 
+                logs = data_loader.get_verification_logs()
+                self.assertIn("KST", logs["executed_at_kst"])
+                self.assertIsNotNone(logs["representative_calculation"])
+                self.assertEqual(logs["representative_calculation"]["pure_jeonse_numerator"], 2)
+                self.assertEqual(logs["representative_calculation"]["pure_jeonse_denominator"], 3)
+
+    def test_api_logs_and_calculate_logs_no_secret_leak(self):
+        from app import app
+
+        client = app.test_client()
+        # 미인증 차단
+        self.assertEqual(client.get("/api/logs").status_code, 401)
+
+        # 로그인 후 /api/logs 및 /api/calculate logs 확인
+        client.post("/login", data={"password": "0301"})
+        res_logs = client.get("/api/logs")
+        self.assertEqual(res_logs.status_code, 200)
+        body = res_logs.get_json()
+        self.assertIn("verification_logs", body)
+        self.assertNotIn("API_KEY", str(body))
+
+        res_calc = client.post("/api/calculate", json={"region_code": "11620", "cash": 3000, "monthly_income": 260})
+        self.assertEqual(res_calc.status_code, 200)
+        calc_json = res_calc.get_json()
+        self.assertIn("logs", calc_json)
+        self.assertEqual(len(calc_json["logs"]["realtime_trace"]["steps"]), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

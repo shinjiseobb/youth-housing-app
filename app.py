@@ -2,6 +2,7 @@ import hmac
 import logging
 import os
 import secrets
+from typing import Any, Dict
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from dotenv import load_dotenv
 
@@ -13,6 +14,7 @@ from data_loader import (
     get_presets,
     get_region_by_code,
     get_regional_housing_data,
+    get_verification_logs,
 )
 from ecos_client import fetch_ecos_rates
 from housing_calc import compare_housing_options
@@ -144,6 +146,48 @@ def api_refresh_rates():
     return jsonify(res), status_code
 
 
+def _build_realtime_trace(region: Dict[str, Any], housing_type: str, result: Dict[str, Any]) -> Dict[str, Any]:
+    """현재 사용자 입력 조건에 따른 계산 단계별 수치 트레이스를 생성한다."""
+    inp = result["inputs"]
+    steps = []
+    for key in ("jeonse", "banjeonse", "wolse"):
+        opt = result["options"][key]
+        steps.append({
+            "option": opt["label"],
+            "deposit": opt["deposit"],
+            "monthly_rent": opt["monthly_rent"],
+            "loan_amount": opt["loan_amount"],
+            "loan_formula": f"min(max(0, {opt['deposit']} - {inp['cash']}), {opt['effective_loan_limit']}) = {opt['loan_amount']}만원",
+            "interest_formula": f"{opt['loan_amount']} × ({inp['annual_loan_rate']}% / 12) = {opt['monthly_interest']}만원",
+            "opportunity_cost": opt["monthly_opportunity_cost"],
+            "effective_cost_formula": f"{opt['monthly_rent']} + {opt['monthly_interest']} + {opt['monthly_opportunity_cost']} = {opt['monthly_effective_cost']}만원",
+            "rir_numerator": opt["monthly_effective_cost"],
+            "rir_denominator": inp["monthly_income"],
+            "rir_percent": opt["rir_percent"],
+            "is_feasible": opt["is_feasible"],
+            "shortfall": opt["shortfall"],
+        })
+    return {
+        "region_name": region["region_name"],
+        "housing_type": housing_type,
+        "inputs": inp,
+        "best_option": result["best_option_label"],
+        "best_monthly_cost": result["best_monthly_cost"],
+        "best_rir_percent": result["best_rir_percent"],
+        "breakeven_jeonse_vs_wolse": result["breakeven"]["jeonse_vs_wolse"],
+        "steps": steps,
+    }
+
+
+@app.route("/api/logs", methods=["GET"])
+def api_logs():
+    """원자료 수집 및 검증 로그를 반환한다."""
+    return jsonify({
+        "data_status": get_data_status(),
+        "verification_logs": get_verification_logs(),
+    }), 200
+
+
 @app.route("/api/calculate", methods=["POST"])
 def api_calculate():
     """사용자 조건(보유 현금, 월 소득, 금리, 주택유형, 정책금리/기회비용 토글, 지역)으로 주거비·RIR·손익분기·지역비교를 계산한다."""
@@ -238,6 +282,10 @@ def api_calculate():
         },
         "result": main_result,
         "regional_comparison": regional_comparison,
+        "logs": {
+            "raw_verification": get_verification_logs(),
+            "realtime_trace": _build_realtime_trace(region, housing_type, main_result),
+        },
     }), 200
 
 

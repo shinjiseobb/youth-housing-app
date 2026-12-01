@@ -356,3 +356,62 @@ def get_methodology_metadata() -> Dict[str, Any]:
     if data is not None:
         return data
     return dict(_SAMPLE_METADATA)
+
+
+def get_verification_logs() -> Dict[str, Any]:
+    """원자료 수집 및 대표 수치 계산 검증 로그를 반환한다 (API 키는 절대 포함하지 않음)."""
+    market = _load_market_data()
+    if market is not None and "verification_logs" in market:
+        return dict(market["verification_logs"])
+
+    # 샘플 모드일 때의 기본 검증 로그 구조
+    sample_reg = _SAMPLE_REGIONS[0]
+    j_dep = sample_reg["jeonse"]["deposit"]
+    ref_cash = 3000.0
+    ref_income = _SAMPLE_MACRO_INDICATORS["youth_median_income"]
+    ref_rate = _SAMPLE_MACRO_INDICATORS["base_jeonse_loan_rate"]
+    j_loan = min(max(0.0, j_dep - ref_cash), min(j_dep * 0.80, 20000.0))
+    j_interest = round(j_loan * (ref_rate / 100.0) / 12.0, 2)
+    j_rir = round((j_interest / ref_income) * 100.0, 2)
+
+    return {
+        "mode": "sample",
+        "executed_at_kst": "[샘플 모드 — collector.py 실행 전]",
+        "analysis_period": _SAMPLE_MACRO_INDICATORS["reference_period"],
+        "max_area_sqm": 40,
+        "raw_sources": [
+            {"source": "국토교통부 실거래가 (4종)", "period": "수집 대기 중", "status": "sample", "raw_count": 0, "valid_count": 0},
+            {"source": "한국은행 ECOS (금리)", "period": "수집 대기 중", "status": "sample", "raw_count": 0, "valid_count": 0},
+        ],
+        "cleaning_stats": {
+            "total_raw": 0,
+            "total_valid": 0,
+            "removed_missing": 0,
+            "removed_outlier": 0,
+            "removed_area_over_limit": 0,
+            "removed_total": 0,
+        },
+        "representative_calculation": {
+            "region_name": sample_reg["region_name"],
+            "region_code": sample_reg["region_code"],
+            "pure_jeonse_numerator": None,
+            "pure_jeonse_denominator": None,
+            "pure_jeonse_ratio_pct": None,
+            "jeonse_median_deposit": j_dep,
+            "wolse_median_deposit": sample_reg["wolse"]["deposit"],
+            "wolse_median_rent": sample_reg["wolse"]["monthly_rent"],
+            "ecos_loan_rate_pct": ref_rate,
+            "reference_cash": ref_cash,
+            "reference_income": ref_income,
+            "jeonse_loan_amount": round(j_loan, 1),
+            "jeonse_monthly_interest": j_interest,
+            "jeonse_rir_numerator": j_interest,
+            "jeonse_rir_denominator": ref_income,
+            "jeonse_rir_pct": j_rir,
+            "formula_summary": (
+                f"[샘플: {sample_reg['region_name']}] 전세 보증금 {j_dep:,.0f}만원 (현금 {ref_cash:,.0f}만원 차감 → "
+                f"대출 {j_loan:,.0f}만원 × 연 {ref_rate}% ÷ 12 = 월 {j_interest}만원) | "
+                f"RIR = {j_interest} / {ref_income} × 100 = {j_rir}%"
+            ),
+        },
+    }

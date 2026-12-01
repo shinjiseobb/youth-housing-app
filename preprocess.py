@@ -5,8 +5,10 @@
 import json
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
+
+KST = timezone(timedelta(hours=9))
 
 logger = logging.getLogger(__name__)
 
@@ -239,7 +241,7 @@ def build_market_data(
         })
 
     period_label = f"{deal_ymds[0]}~{deal_ymds[-1]}" if deal_ymds else "-"
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    now_str = datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S KST")
 
     macro = {
         "bok_base_rate": ecos_rates.get("bok_base_rate", 3.00),
@@ -252,6 +254,77 @@ def build_market_data(
         "general_loan_cap": 20000.0,
         "ltv_ratio": 0.80,
         "reference_period": f"실거래 {period_label} · ECOS {ecos_rates.get('base_jeonse_loan_rate_time', '최신')}",
+    }
+
+    # 원자료 직접 계산 대표 수치 1개 이상 산출 (검증 로그용)
+    rep_region = next((r for r in regions_out if r.get("sample_count", 0) > 0), None)
+    rep_calc: Optional[Dict[str, Any]] = None
+    if rep_region is not None:
+        all_b = rep_region["by_type"]["all"]
+        pure_cnt = all_b["pure_jeonse_count"]
+        tot_cnt = all_b["count"]
+        pure_pct = all_b["pure_jeonse_ratio_pct"]
+        j_dep = (rep_region["jeonse"] or {}).get("deposit") or 0.0
+        w_dep = (rep_region["wolse"] or {}).get("deposit") or 0.0
+        w_rent = (rep_region["wolse"] or {}).get("monthly_rent") or 0.0
+        ref_cash = 3000.0
+        ref_income = macro["youth_median_income"]
+        ref_rate = macro["base_jeonse_loan_rate"]
+        j_loan = min(max(0.0, j_dep - ref_cash), min(j_dep * macro["ltv_ratio"], macro["general_loan_cap"]))
+        j_interest = round(j_loan * (ref_rate / 100.0) / 12.0, 2)
+        j_rir = round((j_interest / ref_income) * 100.0, 2) if ref_income > 0 else None
+
+        rep_calc = {
+            "region_name": rep_region["region_name"],
+            "region_code": rep_region["region_code"],
+            "pure_jeonse_numerator": pure_cnt,
+            "pure_jeonse_denominator": tot_cnt,
+            "pure_jeonse_ratio_pct": pure_pct,
+            "jeonse_median_deposit": j_dep,
+            "wolse_median_deposit": w_dep,
+            "wolse_median_rent": w_rent,
+            "ecos_loan_rate_pct": ref_rate,
+            "reference_cash": ref_cash,
+            "reference_income": ref_income,
+            "jeonse_loan_amount": round(j_loan, 1),
+            "jeonse_monthly_interest": j_interest,
+            "jeonse_rir_numerator": j_interest,
+            "jeonse_rir_denominator": ref_income,
+            "jeonse_rir_pct": j_rir,
+            "formula_summary": (
+                f"[{rep_region['region_name']}] 순수전세 비중 = {pure_cnt} / {tot_cnt} × 100 = {pure_pct}% | "
+                f"전세 중위보증금 {j_dep:,.1f}만원 (현금 {ref_cash:,.0f}만원 차감 → 대출 {j_loan:,.1f}만원 × 연 {ref_rate}% ÷ 12 = 월 {j_interest}만원) | "
+                f"RIR = {j_interest} / {ref_income} × 100 = {j_rir}%"
+            ),
+        }
+
+    raw_sources_log = []
+    for ht_key, ht_label in HOUSING_TYPE_LABELS.items():
+        if ht_key == "all":
+            continue
+        st = (type_status or {}).get(ht_key, {})
+        raw_sources_log.append({
+            "source": f"국토교통부 실거래가 ({ht_label})",
+            "period": period_label,
+            "status": st.get("status", "unknown"),
+            "raw_count": st.get("count", 0),
+            "valid_count": by_type_counts.get(ht_key, 0),
+        })
+    raw_sources_log.append({
+        "source": "한국은행 ECOS (기준·전세대출·정기예금 금리)",
+        "period": ecos_rates.get("base_jeonse_loan_rate_time") or "미조회/기본값",
+        "status": "ok" if ecos_rates else "skipped_or_default",
+        "raw_count": len([k for k in ("bok_base_rate", "base_jeonse_loan_rate", "opportunity_deposit_rate") if k in ecos_rates]),
+        "valid_count": len([k for k in ("bok_base_rate", "base_jeonse_loan_rate", "opportunity_deposit_rate") if k in ecos_rates]),
+    })
+
+    verification_logs = {
+        "executed_at_kst": now_str,
+        "analysis_period": period_label,
+        "max_area_sqm": max_area,
+        "raw_sources": raw_sources_log,
+        "cleaning_stats": clean_stats,
+        "representative_calculation": rep_calc,
     }
 
     return {
@@ -269,6 +342,7 @@ def build_market_data(
         },
         "macro": macro,
         "regions": regions_out,
+        "verification_logs": verification_logs,
     }
 
 

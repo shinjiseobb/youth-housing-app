@@ -170,7 +170,10 @@
           <div class="card chart-card">
             <div class="card-header">
               <h3>전세 · 반전세 · 월세 월 실질 주거비 및 RIR(%) 비교</h3>
-              <span class="card-note">단위: 만원/월 · RIR 30% 초과 시 과부담</span>
+              <div class="card-header-right">
+                <span class="card-note">단위: 만원/월 · RIR 30% 초과 시 과부담</span>
+                <button type="button" id="export-chart-png-btn" class="action-sm-btn">차트 이미지 저장(PNG)</button>
+              </div>
             </div>
             <div class="chart-wrap">
               <canvas id="comparison-chart"></canvas>
@@ -261,6 +264,21 @@
                 <p id="metadata-limitation" class="meta-placeholder">-</p>
               </div>
             </div>
+          </div>
+
+          <div class="card log-viewer-card">
+            <div class="log-viewer-header">
+              <div>
+                <h3>제출용 원자료 · 계산 검증 로그</h3>
+                <span class="card-note">API 키를 제외한 원자료 수집 요약, 대표 수치 수식 검증, 현재 화면 스냅샷</span>
+              </div>
+              <div class="log-actions">
+                <span id="copy-toast" class="copy-toast hidden">복사되었습니다!</span>
+                <button type="button" id="copy-summary-log-btn" class="action-sm-btn">대표 수치 요약만 복사</button>
+                <button type="button" id="copy-full-log-btn" class="action-sm-btn action-sm-primary">제출용 로그 전체 복사</button>
+              </div>
+            </div>
+            <pre id="verification-log-box" class="log-terminal-box">계산 결과를 불러오는 중...</pre>
           </div>
         </div>
       </section>
