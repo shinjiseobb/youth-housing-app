@@ -1122,3 +1122,212 @@ input[type="range"]:disabled {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Naver Pay Real Estate Buttons */
+.conclusion-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.conclusion-badge-row .conclusion-badge {
+  margin-bottom: 0;
+}
+
+.naver-land-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  background: #03c75a;
+  color: #ffffff;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.naver-land-btn:hover {
+  background: #02b350;
+  transform: translateY(-1px);
+}
+
+.naver-land-card-btn {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  background: #ecfdf5;
+  color: #029e47;
+  border: 1px solid #a7f3d0;
+  transition: all 0.15s ease;
+}
+
+.naver-land-card-btn:hover {
+  background: #03c75a;
+  border-color: #03c75a;
+  color: #ffffff;
+}
+
+/* Unified Naver-style Region Picker */
+.region-picker-wrap {
+  position: relative;
+}
+
+.region-picker-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 700;
+  font-family: inherit;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.region-picker-btn:hover {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.picker-caret {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.region-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  z-index: 950;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
+}
+
+.region-search-wrap {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.region-search-input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-family: inherit;
+  background: var(--surface-muted);
+}
+
+.region-search-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.region-columns {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  height: 270px;
+  background: var(--surface);
+}
+
+.sido-list,
+.district-list {
+  list-style: none;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.sido-list {
+  border-right: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.sido-item {
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: inherit;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.sido-item:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.sido-item.active {
+  background: var(--primary);
+  color: #fff;
+}
+
+.district-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.district-item:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.district-item.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.rir-collected-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  white-space: nowrap;
+}
+
+.district-empty {
+  padding: 16px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}

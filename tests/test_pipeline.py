@@ -167,6 +167,53 @@ class TestMolitAndEcosPipeline(unittest.TestCase):
         self.assertIn("logs", calc_json)
         self.assertEqual(len(calc_json["logs"]["realtime_trace"]["steps"]), 3)
 
+    def test_all_9_regions_calculate_and_coord_mapping(self):
+        import re
+        from app import app
+
+        expected_codes = ["11620", "11440", "11590", "11200", "11680", "41117", "41135", "28237", "28177"]
+        app_js_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "static",
+            "app.js",
+        )
+        with open(app_js_path, "r", encoding="utf-8") as f:
+            app_js = f.read()
+
+        # 1) SUDOKWON_DISTRICTS에 모든 9개 실데이터 지역 코드가 매핑되어 있는지 검사
+        for code in expected_codes:
+            self.assertRegex(
+                app_js,
+                re.compile(rf'code:\s*"{code}".*?lat:\s*\d+\.\d+,\s*lng:\s*\d+\.\d+'),
+                f"SUDOKWON_DISTRICTS missing or malformed for {code}",
+            )
+
+        # 수도권 전체 시·군·구(서울25 + 인천10 + 경기42 = 77) 포함 확인
+        all_codes = re.findall(r'code:\s*"(\d{5})"', app_js)
+        self.assertGreaterEqual(len(set(all_codes)), 77)
+
+        # 2) data_loader 지역 목록과 9개 전 지역 /api/calculate 200 OK 검증
+        regions = data_loader.get_regional_housing_data()
+        region_codes = [r["region_code"] for r in regions]
+        for code in expected_codes:
+            self.assertIn(code, region_codes)
+
+        client = app.test_client()
+        client.post("/login", data={"password": "0301"})
+        for code in expected_codes:
+            for htype in ("all", "officetel", "rowhouse", "detached", "apt"):
+                res = client.post(
+                    "/api/calculate",
+                    json={"region_code": code, "housing_type": htype, "cash": 3000, "monthly_income": 260},
+                )
+                self.assertEqual(res.status_code, 200, f"Failed for {code}/{htype}")
+                body = res.get_json()
+                self.assertEqual(body["region"]["region_code"], code)
+                for opt_key in ("jeonse", "banjeonse", "wolse"):
+                    opt = body["result"]["options"][opt_key]
+                    self.assertIsNotNone(opt["monthly_effective_cost"])
+                    self.assertGreaterEqual(opt["monthly_effective_cost"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

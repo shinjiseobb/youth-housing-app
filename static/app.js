@@ -5,6 +5,9 @@
     presets: [],
     activePresetId: null,
     latestData: null,
+    selectedRegionCode: "11620",
+    activeSido: "서울특별시",
+    searchQuery: "",
     charts: {
       comparison: null,
       breakeven: null,
@@ -21,8 +24,15 @@
     tickerOppRate: document.getElementById("ticker-opp-rate"),
     tickerPeriod: document.getElementById("ticker-period"),
     presetButtons: document.getElementById("preset-buttons"),
-    regionSelect: document.getElementById("region-select"),
+    regionPickerWrap: document.getElementById("region-picker-wrap"),
+    regionPickerBtn: document.getElementById("region-picker-btn"),
+    regionPickerLabel: document.getElementById("region-picker-label"),
+    regionPopover: document.getElementById("region-popover"),
+    regionSearchInput: document.getElementById("region-search-input"),
+    sidoList: document.getElementById("sido-list"),
+    districtList: document.getElementById("district-list"),
     housingTypeSelect: document.getElementById("housing-type-select"),
+    mgmtFeeSelect: document.getElementById("mgmt-fee-select"),
     regionAreaDesc: document.getElementById("region-area-desc"),
     cashSlider: document.getElementById("cash-slider"),
     cashValue: document.getElementById("cash-value"),
@@ -34,6 +44,7 @@
     policyToggle: document.getElementById("policy-toggle"),
     oppToggle: document.getElementById("opp-toggle"),
     conclusionBadge: document.getElementById("conclusion-badge"),
+    conclusionNaverBtn: document.getElementById("conclusion-naver-btn"),
     conclusionHeadline: document.getElementById("conclusion-headline"),
     conclusionSub: document.getElementById("conclusion-sub"),
     rirTrafficValue: document.getElementById("rir-traffic-value"),
@@ -59,6 +70,172 @@
     chatbotInput: document.getElementById("chatbot-input"),
   };
 
+  const BASE62_CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+  const COLLECTED_REGION_CODES = new Set([
+    "11620", "11440", "11590", "11200", "11680",
+    "41117", "41135", "28237", "28177",
+  ]);
+
+  // 수도권 전체 시·군·구 (서울 25구 + 인천 10군·구 + 경기 31시·군 행정구 포함)
+  const SUDOKWON_DISTRICTS = {
+    "서울특별시": [
+      { code: "11110", name: "종로구", lat: 37.5730, lng: 126.9794 },
+      { code: "11140", name: "중구", lat: 37.5641, lng: 126.9979 },
+      { code: "11170", name: "용산구", lat: 37.5326, lng: 126.9906 },
+      { code: "11200", name: "성동구", lat: 37.5633, lng: 127.0371 },
+      { code: "11215", name: "광진구", lat: 37.5385, lng: 127.0823 },
+      { code: "11230", name: "동대문구", lat: 37.5744, lng: 127.0396 },
+      { code: "11260", name: "중랑구", lat: 37.6066, lng: 127.0927 },
+      { code: "11290", name: "성북구", lat: 37.5894, lng: 127.0167 },
+      { code: "11305", name: "강북구", lat: 37.6396, lng: 127.0257 },
+      { code: "11320", name: "도봉구", lat: 37.6688, lng: 127.0471 },
+      { code: "11350", name: "노원구", lat: 37.6542, lng: 127.0568 },
+      { code: "11380", name: "은평구", lat: 37.6027, lng: 126.9291 },
+      { code: "11410", name: "서대문구", lat: 37.5791, lng: 126.9368 },
+      { code: "11440", name: "마포구", lat: 37.5663, lng: 126.9019 },
+      { code: "11470", name: "양천구", lat: 37.5169, lng: 126.8664 },
+      { code: "11500", name: "강서구", lat: 37.5509, lng: 126.8495 },
+      { code: "11530", name: "구로구", lat: 37.4954, lng: 126.8874 },
+      { code: "11545", name: "금천구", lat: 37.4569, lng: 126.8955 },
+      { code: "11560", name: "영등포구", lat: 37.5264, lng: 126.8962 },
+      { code: "11590", name: "동작구", lat: 37.5124, lng: 126.9393 },
+      { code: "11620", name: "관악구", lat: 37.4784, lng: 126.9516 },
+      { code: "11650", name: "서초구", lat: 37.4837, lng: 127.0324 },
+      { code: "11680", name: "강남구", lat: 37.5172, lng: 127.0473 },
+      { code: "11710", name: "송파구", lat: 37.5145, lng: 127.1059 },
+      { code: "11740", name: "강동구", lat: 37.5301, lng: 127.1238 },
+    ],
+    "인천광역시": [
+      { code: "28110", name: "중구", lat: 37.4738, lng: 126.6217 },
+      { code: "28140", name: "동구", lat: 37.4739, lng: 126.6432 },
+      { code: "28177", name: "미추홀구", lat: 37.4636, lng: 126.6503 },
+      { code: "28185", name: "연수구", lat: 37.4102, lng: 126.6784 },
+      { code: "28200", name: "남동구", lat: 37.4473, lng: 126.7315 },
+      { code: "28237", name: "부평구", lat: 37.5074, lng: 126.7218 },
+      { code: "28245", name: "계양구", lat: 37.5374, lng: 126.7377 },
+      { code: "28260", name: "서구", lat: 37.5454, lng: 126.6760 },
+      { code: "28710", name: "강화군", lat: 37.7465, lng: 126.4881 },
+      { code: "28720", name: "옹진군", lat: 37.4465, lng: 126.6367 },
+    ],
+    "경기도": [
+      { code: "41111", name: "수원시 장안구", lat: 37.3039, lng: 127.0102 },
+      { code: "41113", name: "수원시 권선구", lat: 37.2576, lng: 126.9718 },
+      { code: "41115", name: "수원시 팔달구", lat: 37.2825, lng: 127.0200 },
+      { code: "41117", name: "수원시 영통구", lat: 37.2596, lng: 127.0465 },
+      { code: "41131", name: "성남시 수정구", lat: 37.4503, lng: 127.1456 },
+      { code: "41133", name: "성남시 중원구", lat: 37.4316, lng: 127.1370 },
+      { code: "41135", name: "성남시 분당구", lat: 37.3827, lng: 127.1189 },
+      { code: "41461", name: "용인시 처인구", lat: 37.2343, lng: 127.2016 },
+      { code: "41463", name: "용인시 기흥구", lat: 37.2804, lng: 127.1149 },
+      { code: "41465", name: "용인시 수지구", lat: 37.3221, lng: 127.0977 },
+      { code: "41281", name: "고양시 덕양구", lat: 37.6376, lng: 126.8321 },
+      { code: "41285", name: "고양시 일산동구", lat: 37.6584, lng: 126.7749 },
+      { code: "41287", name: "고양시 일산서구", lat: 37.6753, lng: 126.7506 },
+      { code: "41271", name: "안산시 상록구", lat: 37.3012, lng: 126.8466 },
+      { code: "41273", name: "안산시 단원구", lat: 37.3193, lng: 126.8122 },
+      { code: "41171", name: "안양시 만안구", lat: 37.3865, lng: 126.9325 },
+      { code: "41173", name: "안양시 동안구", lat: 37.3925, lng: 126.9511 },
+      { code: "41590", name: "화성시", lat: 37.1995, lng: 126.8312 },
+      { code: "41190", name: "부천시", lat: 37.5034, lng: 126.7660 },
+      { code: "41360", name: "남양주시", lat: 37.6360, lng: 127.2165 },
+      { code: "41220", name: "평택시", lat: 36.9921, lng: 127.1129 },
+      { code: "41390", name: "시흥시", lat: 37.3801, lng: 126.8030 },
+      { code: "41480", name: "파주시", lat: 37.7599, lng: 126.7802 },
+      { code: "41150", name: "의정부시", lat: 37.7381, lng: 127.0337 },
+      { code: "41570", name: "김포시", lat: 37.6152, lng: 126.7156 },
+      { code: "41610", name: "광주시", lat: 37.4294, lng: 127.2551 },
+      { code: "41210", name: "광명시", lat: 37.4786, lng: 126.8644 },
+      { code: "41410", name: "군포시", lat: 37.3617, lng: 126.9352 },
+      { code: "41450", name: "하남시", lat: 37.5393, lng: 127.2149 },
+      { code: "41370", name: "오산시", lat: 37.1498, lng: 127.0772 },
+      { code: "41630", name: "양주시", lat: 37.7853, lng: 127.0459 },
+      { code: "41500", name: "이천시", lat: 37.2723, lng: 127.4350 },
+      { code: "41310", name: "구리시", lat: 37.5943, lng: 127.1296 },
+      { code: "41550", name: "안성시", lat: 37.0080, lng: 127.2797 },
+      { code: "41650", name: "포천시", lat: 37.8949, lng: 127.2003 },
+      { code: "41430", name: "의왕시", lat: 37.3449, lng: 126.9683 },
+      { code: "41830", name: "양평군", lat: 37.4917, lng: 127.4876 },
+      { code: "41670", name: "여주시", lat: 37.2983, lng: 127.6374 },
+      { code: "41250", name: "동두천시", lat: 37.9035, lng: 127.0605 },
+      { code: "41820", name: "가평군", lat: 37.8315, lng: 127.5095 },
+      { code: "41290", name: "과천시", lat: 37.4292, lng: 126.9877 },
+      { code: "41800", name: "연천군", lat: 38.0965, lng: 127.0750 },
+    ],
+  };
+
+  function findDistrictByCode(code) {
+    for (const [sido, list] of Object.entries(SUDOKWON_DISTRICTS)) {
+      const found = list.find((d) => d.code === code);
+      if (found) return { sido, ...found };
+    }
+    return { sido: "서울특별시", ...SUDOKWON_DISTRICTS["서울특별시"][20] };
+  }
+
+  const NAVER_REAL_ESTATE_TYPES = {
+    all: "A01-A02-A05-A06-A07-C02-C01-C03",
+    officetel: "A02",
+    rowhouse: "C02",
+    detached: "C01-C03",
+    apt: "A01",
+  };
+
+  function encodeBase62Coord(val) {
+    let num = Math.round(val * 1e7) + 2000000000;
+    if (num <= 0) return "0";
+    let encoded = "";
+    while (num > 0) {
+      encoded = BASE62_CHARS[num % 62] + encoded;
+      num = Math.floor(num / 62);
+    }
+    return encoded;
+  }
+
+  function encodeNaverCenter(lat, lng) {
+    return `${encodeBase62Coord(lng)}-${encodeBase62Coord(lat)}`;
+  }
+
+  function buildNaverLandUrl(optionKey) {
+    const district = findDistrictByCode(state.selectedRegionCode);
+    const housingType = els.housingTypeSelect?.value || "all";
+    const data = state.latestData;
+    const isCollected = COLLECTED_REGION_CODES.has(district.code);
+    const opt = isCollected ? data?.result?.options?.[optionKey] : null;
+    const inputs = data?.result?.inputs || {};
+
+    const tradeType = optionKey === "jeonse" ? "B1" : "B2";
+    const realEstateTypes = NAVER_REAL_ESTATE_TYPES[housingType] || NAVER_REAL_ESTATE_TYPES.all;
+
+    const cash = Number(inputs.cash ?? els.cashSlider.value ?? 0);
+    const loanCap = Number(inputs.loan_cap ?? (els.policyToggle.checked ? 12000 : 20000));
+    const deposit = opt ? Number(opt.deposit || 0) : cash + loanCap;
+    const monthlyRent = opt ? Number(opt.monthly_rent || 0) : 70;
+
+    const maxDepositManwon = Math.max(1000, Math.min(deposit * 1.2, cash + loanCap));
+    const warrantyMaxWon = Math.round(maxDepositManwon) * 10000;
+
+    const params = new URLSearchParams({
+      tradeTypes: tradeType,
+      realEstateTypes,
+      warrantyPrice: `0-${warrantyMaxWon}`,
+      space: "0-60",
+      center: encodeNaverCenter(district.lat, district.lng),
+      zoom: "13",
+    });
+
+    if (tradeType === "B2") {
+      const rentMaxWon = Math.max(30, Math.round(monthlyRent * 1.2)) * 10000;
+      params.set("rentPrice", `0-${rentMaxWon}`);
+    }
+
+    const mgmtFeeManwon = els.mgmtFeeSelect ? els.mgmtFeeSelect.value : "";
+    if (mgmtFeeManwon) {
+      params.set("managementFee", `0-${Number(mgmtFeeManwon) * 10000}`);
+    }
+
+    return `https://fin.land.naver.com/map?${params.toString()}`;
+  }
+
   function fmtManwon(val) {
     if (val === null || val === undefined) return "-";
     return `${Number(val).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}만원`;
@@ -75,6 +252,135 @@
     els.incomeValue.textContent = fmtManwon(els.incomeSlider.value);
     els.rateValue.textContent = `${Number(els.rateSlider.value).toFixed(2)}%`;
     syncPolicySliderState();
+  }
+
+  function updatePickerLabel() {
+    const d = findDistrictByCode(state.selectedRegionCode);
+    els.regionPickerLabel.textContent = `📍 ${d.sido} ${d.name}`;
+  }
+
+  function renderSidoList() {
+    els.sidoList.innerHTML = "";
+    Object.keys(SUDOKWON_DISTRICTS).forEach((sido) => {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `sido-item ${state.activeSido === sido ? "active" : ""}`;
+      btn.textContent = sido;
+      btn.addEventListener("click", () => {
+        state.activeSido = sido;
+        renderSidoList();
+        renderDistrictList();
+      });
+      li.appendChild(btn);
+      els.sidoList.appendChild(li);
+    });
+  }
+
+  function renderDistrictList() {
+    els.districtList.innerHTML = "";
+    const q = state.searchQuery.trim().toLowerCase();
+
+    let items = [];
+    if (q) {
+      Object.entries(SUDOKWON_DISTRICTS).forEach(([sido, list]) => {
+        list.forEach((d) => {
+          if (`${sido} ${d.name}`.toLowerCase().includes(q)) {
+            items.push({ sido, ...d });
+          }
+        });
+      });
+    } else {
+      const list = SUDOKWON_DISTRICTS[state.activeSido] || [];
+      items = list.map((d) => ({ sido: state.activeSido, ...d }));
+    }
+
+    if (items.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "district-empty";
+      empty.textContent = "검색 결과가 없습니다.";
+      els.districtList.appendChild(empty);
+      return;
+    }
+
+    items.forEach((item) => {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `district-item ${state.selectedRegionCode === item.code ? "active" : ""}`;
+      const isCollected = COLLECTED_REGION_CODES.has(item.code);
+      const labelTxt = q ? `${item.sido.replace("특별시", "").replace("광역시", "")} ${item.name}` : item.name;
+      btn.innerHTML = `
+        <span>${labelTxt}</span>
+        ${isCollected ? '<span class="rir-collected-badge">★ RIR 분석</span>' : ""}
+      `;
+      btn.addEventListener("click", () => {
+        selectRegionCode(item.code);
+        closeRegionPopover();
+        clearActivePreset();
+        runCalculation();
+      });
+      li.appendChild(btn);
+      els.districtList.appendChild(li);
+    });
+  }
+
+  function selectRegionCode(code) {
+    const d = findDistrictByCode(code);
+    state.selectedRegionCode = d.code;
+    state.activeSido = d.sido;
+    updatePickerLabel();
+    renderSidoList();
+    renderDistrictList();
+  }
+
+  function openRegionPopover() {
+    els.regionPopover.classList.remove("hidden");
+    els.regionPickerBtn.setAttribute("aria-expanded", "true");
+    state.searchQuery = "";
+    if (els.regionSearchInput) {
+      els.regionSearchInput.value = "";
+      els.regionSearchInput.focus();
+    }
+    renderSidoList();
+    renderDistrictList();
+  }
+
+  function closeRegionPopover() {
+    els.regionPopover.classList.add("hidden");
+    els.regionPickerBtn.setAttribute("aria-expanded", "false");
+  }
+
+  function setupRegionPicker() {
+    els.regionPickerBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (els.regionPopover.classList.contains("hidden")) {
+        openRegionPopover();
+      } else {
+        closeRegionPopover();
+      }
+    });
+
+    if (els.regionPopover) {
+      els.regionPopover.addEventListener("click", (e) => {
+        e.stopPropagation();
+      });
+    }
+
+    if (els.regionSearchInput) {
+      els.regionSearchInput.addEventListener("input", (e) => {
+        state.searchQuery = e.target.value;
+        renderDistrictList();
+      });
+    }
+
+    document.addEventListener("click", (e) => {
+      if (els.regionPickerWrap && !els.regionPickerWrap.contains(e.target)) {
+        closeRegionPopover();
+      }
+    });
+
+    selectRegionCode(state.selectedRegionCode);
   }
 
   function setupTabs() {
@@ -106,15 +412,6 @@
     els.tickerOppRate.textContent = `${data.macro.opportunity_deposit_rate.toFixed(2)}%`;
     els.tickerPeriod.textContent = data.macro.reference_period;
 
-    els.regionSelect.innerHTML = "";
-    data.regions.forEach((reg) => {
-      const opt = document.createElement("option");
-      opt.value = reg.region_code;
-      opt.textContent = `${reg.region_name} (${reg.area_group})`;
-      els.regionSelect.appendChild(opt);
-    });
-
-    // 좌측 패널 내 칩 형태 프리셋
     els.presetButtons.innerHTML = "";
     data.presets.forEach((preset, idx) => {
       const btn = document.createElement("button");
@@ -163,7 +460,7 @@
       b.classList.toggle("active", b.dataset.presetId === presetId);
     });
 
-    els.regionSelect.value = preset.region_code;
+    selectRegionCode(preset.region_code);
     els.cashSlider.value = preset.cash;
     els.incomeSlider.value = preset.monthly_income;
     els.rateSlider.value = preset.annual_loan_rate;
@@ -180,8 +477,9 @@
   }
 
   async function runCalculation() {
+    const isCollected = COLLECTED_REGION_CODES.has(state.selectedRegionCode);
     const payload = {
-      region_code: els.regionSelect.value,
+      region_code: isCollected ? state.selectedRegionCode : "11620",
       housing_type: els.housingTypeSelect ? els.housingTypeSelect.value : "all",
       cash: Number(els.cashSlider.value),
       monthly_income: Number(els.incomeSlider.value),
@@ -204,17 +502,29 @@
     const data = await res.json();
     state.latestData = data;
 
+    if (!isCollected) {
+      const d = findDistrictByCode(state.selectedRegionCode);
+      els.regionAreaDesc.textContent = "실거래 미수집 지역 — 네이버 부동산 맞춤 매물 탐색 가능";
+      renderUncollectedConclusion(d);
+      renderTab1(data, false);
+      renderTab2(data);
+      renderTab3(data);
+      renderVerificationLog(data);
+      updateChatbotContext(data, d);
+      return;
+    }
+
     const shareTxt =
       data.region.pure_jeonse_ratio_pct !== null && data.region.pure_jeonse_ratio_pct !== undefined
         ? ` · 순수전세 비중 ${data.region.pure_jeonse_ratio_pct}% (${data.region.sample_count}건)`
         : "";
     els.regionAreaDesc.textContent = `${data.region.area_group} · ${data.region.area_desc}${shareTxt}`;
     renderConclusion(data);
-    renderTab1(data);
+    renderTab1(data, true);
     renderTab2(data);
     renderTab3(data);
     renderVerificationLog(data);
-    updateChatbotContext(data);
+    updateChatbotContext(data, null);
   }
 
   function renderRirTrafficLight(rirPercent) {
@@ -222,7 +532,7 @@
     segs.forEach((s) => s.classList.remove("active"));
 
     if (rirPercent === null || rirPercent === undefined) {
-      els.rirTrafficValue.textContent = "산출 불가";
+      els.rirTrafficValue.textContent = "미수집 지역";
       return;
     }
 
@@ -235,6 +545,19 @@
     if (activeSeg) activeSeg.classList.add("active");
   }
 
+  function renderUncollectedConclusion(district) {
+    els.conclusionBadge.textContent = "실거래 미수집 지역";
+    if (els.conclusionNaverBtn) {
+      els.conclusionNaverBtn.href = buildNaverLandUrl("wolse");
+      els.conclusionNaverBtn.classList.remove("hidden");
+    }
+    els.conclusionHeadline.textContent =
+      `${district.sido} ${district.name} — 실거래 미수집 지역 (네이버 부동산 맞춤 매물 탐색 가능)`;
+    els.conclusionSub.textContent =
+      "보유 현금·대출 한도·주택 유형·관리비 상한 조건이 네이버 부동산 매물 필터에 자동 반영됩니다. (하단 차트는 기준 지역 참고용)";
+    renderRirTrafficLight(null);
+  }
+
   function renderConclusion(data) {
     const r = data.result;
     const infeasibleNotes = Object.values(r.options)
@@ -243,6 +566,10 @@
 
     if (r.best_option) {
       els.conclusionBadge.textContent = `최적 선택지: ${r.best_option_label}`;
+      if (els.conclusionNaverBtn) {
+        els.conclusionNaverBtn.href = buildNaverLandUrl(r.best_option);
+        els.conclusionNaverBtn.classList.remove("hidden");
+      }
       els.conclusionHeadline.textContent =
         `${data.region.region_name} 기준, '${r.best_option_label}'가 월 ${fmtManwon(r.best_monthly_cost)} (RIR ${r.best_rir_percent}%)으로 가장 유리합니다.`;
       const be = r.breakeven.jeonse_vs_wolse;
@@ -255,6 +582,9 @@
       renderRirTrafficLight(r.best_rir_percent);
     } else {
       els.conclusionBadge.textContent = "자금/대출 한도 주의";
+      if (els.conclusionNaverBtn) {
+        els.conclusionNaverBtn.classList.add("hidden");
+      }
       els.conclusionHeadline.textContent =
         `${data.region.region_name} 기준, 현재 보유 현금과 대출 한도로 실행 가능한 선택지가 없습니다.`;
       els.conclusionSub.textContent = infeasibleNotes.length
@@ -264,7 +594,7 @@
     }
   }
 
-  function renderTab1(data) {
+  function renderTab1(data, isCollected = true) {
     const opts = data.result.options;
     const keys = ["jeonse", "banjeonse", "wolse"];
     const labels = keys.map((k) => opts[k].label);
@@ -318,7 +648,7 @@
     els.optionCards.innerHTML = "";
     keys.forEach((k) => {
       const o = opts[k];
-      const isBest = data.result.best_option === k;
+      const isBest = isCollected && data.result.best_option === k;
       const card = document.createElement("div");
       card.className = `option-card ${isBest ? "is-best" : ""}`;
       card.innerHTML = `
@@ -334,6 +664,7 @@
           <li><span>월 기회비용</span><strong>${fmtManwon(o.monthly_opportunity_cost)}</strong></li>
         </ul>
         ${!o.is_feasible ? `<div class="shortfall-warn">자금 부족 (현금 ${fmtManwon(o.shortfall)} 추가 필요)</div>` : ""}
+        <a class="naver-land-card-btn" href="${buildNaverLandUrl(k)}" target="_blank" rel="noopener noreferrer">매물 보기 ↗</a>
       `;
       els.optionCards.appendChild(card);
     });
@@ -585,9 +916,14 @@
     }
   }
 
-  function updateChatbotContext(data) {
+  function updateChatbotContext(data, uncollectedDistrict) {
     if (!data) return;
     const inp = data.result.inputs;
+    if (uncollectedDistrict) {
+      els.chatbotContextBar.textContent =
+        `${uncollectedDistrict.sido} ${uncollectedDistrict.name} (미수집) · 현금 ${fmtManwon(inp.cash)} · 소득 ${fmtManwon(inp.monthly_income)} · 금리 ${inp.annual_loan_rate}%`;
+      return;
+    }
     const bestLabel = data.result.best_option_label;
     els.chatbotContextBar.textContent =
       `${data.region.region_name} · 현금 ${fmtManwon(inp.cash)} · 소득 ${fmtManwon(inp.monthly_income)} · 금리 ${inp.annual_loan_rate}% · 최적: ${bestLabel}`;
@@ -608,7 +944,6 @@
     appendChatMessage(text, "user");
     els.chatbotInput.value = "";
 
-    // 추후 AI API 연동 시 state.latestData 컨텍스트를 함께 전송할 예정
     const contextSnapshot = state.latestData
       ? {
           region: state.latestData.region.region_name,
@@ -648,6 +983,18 @@
     });
   }
 
+  function refreshNaverLinksOnly() {
+    if (!state.latestData) return;
+    const isCollected = COLLECTED_REGION_CODES.has(state.selectedRegionCode);
+    if (!isCollected) {
+      const d = findDistrictByCode(state.selectedRegionCode);
+      renderUncollectedConclusion(d);
+    } else {
+      renderConclusion(state.latestData);
+    }
+    renderTab1(state.latestData, isCollected);
+  }
+
   function bindEvents() {
     [els.cashSlider, els.incomeSlider, els.rateSlider].forEach((slider) => {
       slider.addEventListener("input", () => {
@@ -657,14 +1004,15 @@
       });
     });
 
-    els.regionSelect.addEventListener("change", () => {
-      clearActivePreset();
-      runCalculation();
-    });
-
     if (els.housingTypeSelect) {
       els.housingTypeSelect.addEventListener("change", () => {
         runCalculation();
+      });
+    }
+
+    if (els.mgmtFeeSelect) {
+      els.mgmtFeeSelect.addEventListener("change", () => {
+        refreshNaverLinksOnly();
       });
     }
 
@@ -687,6 +1035,7 @@
 
   async function init() {
     setupTabs();
+    setupRegionPicker();
     setupChatbot();
     setupExportAndLogActions();
     bindEvents();
